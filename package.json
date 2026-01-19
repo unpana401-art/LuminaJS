@@ -1,7 +1,7 @@
+
 {
   "name": "lumina-vigilante",
   "version": "1.0.0",
-  "description": "Bot de vigilancia con IA y memoria",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -9,6 +9,7 @@
   "dependencies": {
     "discord.js": "^14.13.0",
     "express": "^4.18.2",
-    "groq-sdk": "^0.9.0"
+    "groq-sdk": "^0.9.0",
+    "youtube-search-api": "^1.1.1"
   }
 }
