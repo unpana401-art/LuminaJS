@@ -1,13 +1,15 @@
+
 const { Client, GatewayIntentBits } = require('discord.js');
-const { Groq } = require('groq-sdk'); // Importante: Requiere npm install groq-sdk
+const { Groq } = require('groq-sdk');
+const youtubesearchapi = require('youtube-search-api');
 const express = require('express');
 
-// --- SERVIDOR PARA RENDER ---
+// --- 1. SERVIDOR PARA RENDER (Mantener vivo) ---
 const app = express();
-app.get('/', (req, res) => res.send('👀 Lumina Vigilante: IA Activa'));
+app.get('/', (req, res) => res.send('👀 Lumina Vigilante: IA + YouTube Activo'));
 app.listen(10000);
 
-// --- CONFIGURACIÓN DE IA ---
+// --- 2. CONFIGURACIÓN ---
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const client = new Client({ 
     intents: [
@@ -20,38 +22,65 @@ const client = new Client({
 const CANAL_ID = "1459689799396102339";
 const memoria = new Map();
 
+client.once('ready', () => {
+    console.log(`✅ LUMINAVIGILANTE JS ONLINE`);
+});
+
 client.on('messageCreate', async (msg) => {
-    // Filtro de seguridad: Solo humanos y solo en tu canal
+    // Filtro: Solo humanos y solo en tu canal
     if (msg.author.bot || msg.channel.id !== CANAL_ID) return;
 
-    // Obtener o crear historial del usuario
+    const userInput = msg.content.toLowerCase();
+
+    // --- 3. MÓDULO DE YOUTUBE ---
+    // Si el mensaje incluye "busca un video", "youtube" o "mira este video"
+    if (userInput.includes("busca un video") || userInput.includes("youtube:") || userInput.includes("pon un video")) {
+        try {
+            await msg.channel.sendTyping();
+            // Extraemos la búsqueda después de la palabra clave
+            const query = msg.content.split(/video de|youtube:|pon un video/i)[1] || msg.content;
+            
+            const result = await youtubesearchapi.GetListByKeyword(query, false, 1);
+            const video = result.items[0];
+
+            if (video) {
+                return msg.reply({
+                    content: `🎬 **Estratega, he rastreado este objetivo en YouTube:**\nhttps://www.youtube.com/watch?v=${video.id}`
+                });
+            } else {
+                return msg.reply("❌ No logré localizar ningún video con esos parámetros.");
+            }
+        } catch (error) {
+            console.error("Error en YouTube:", error);
+            return msg.reply("⚠️ Hubo un fallo en mis sensores de búsqueda de video.");
+        }
+    }
+
+    // --- 4. MÓDULO DE IA (GROQ) ---
     if (!memoria.has(msg.author.id)) memoria.set(msg.author.id, []);
     let historial = memoria.get(msg.author.id);
 
-    // Guardar lo que dijiste
     historial.push({ role: "user", content: msg.content });
-
-    // Mantener memoria corta (últimos 10 mensajes)
     if (historial.length > 10) historial.shift();
 
     try {
         await msg.channel.sendTyping();
 
-        // LLAMADA REAL A LA IA
         const completion = await groq.chat.completions.create({
             messages: [
-                { role: "system", content: "Eres Lumina Vigilante (JS). Eres serio, eficiente y parte de la Trinidad. Responde con inteligencia y recuerda lo que hablamos." },
+                { 
+                    role: "system", 
+                    content: "Eres Lumina Vigilante (JS). Eres serio, eficiente y parte de la Trinidad. Puedes buscar videos si te lo piden. Responde con inteligencia." 
+                },
                 ...historial
             ],
             model: "llama-3.3-70b-versatile",
+            temperature: 0.7
         });
 
-        const respuestaIA = completion.choices[0].message.content;
-
-        // Guardar respuesta de la IA en la memoria
+        const respuestaIA = completion.choices[0]?.message?.content || "Mi núcleo no respondió. Repite la orden.";
+        
         historial.push({ role: "assistant", content: respuestaIA });
-
-        // RESPUESTA REAL (Adiós al "te sigo el hilo")
         await msg.reply(respuestaIA);
 
     } catch (err) {
