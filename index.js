@@ -15,12 +15,13 @@ const CONFIG = {
     COLOR: "#5865F2", 
     COLOR_QUANTUM: "#9B59B6",
     COLOR_PHYSICS: "#E67E22",
+    COLOR_DEFENSE: "#00FF00", // Verde Matrix para defensa
     PREFIX: "!",
     CURRENCY: "Qubits",
     AI_MODEL: "llama-3.1-8b-instant" 
 };
 
-// --- 🌐 SERVIDOR WEB (Para mantenerlo activo 24/7) ---
+// --- 🌐 SERVIDOR WEB (Uptime 24/7) ---
 const app = express();
 const PORT = process.env.PORT || 3000;
 app.get('/', (req, res) => res.send(`✅ SISTEMA LUMINA OPERATIVO. Puerto: ${PORT}`));
@@ -64,6 +65,7 @@ const getUser = (id) => {
 // --- 👋 INICIO ---
 client.once('ready', () => {
     console.log(`⚛️ ${client.user.tag} EN LÍNEA.`);
+    console.log(`🛡️ Protocolos de Defensa: ACTIVOS`);
     client.user.setActivity('Simulando el Multiverso', { type: ActivityType.Custom });
 });
 
@@ -113,6 +115,54 @@ client.on('messageCreate', async (message) => {
     if (!content.startsWith(prefix)) return;
     const args = content.slice(prefix.length).trim().split(/ +/);
     const command = args.shift().toLowerCase();
+
+    // ================================
+    // 🛡️ PROTOCOLO DE DEFENSA LÓGICA (NUEVO)
+    // ================================
+
+    // !sistema (Recalibración Mental)
+    if (command === 'sistema') {
+        const frasesIngeniero = [
+            "⚠️ **Alerta:** No gastes Energía Potencial en gente sin Masa Crítica.",
+            "📉 **Cálculo:** Tu éxito es una integral definida; sus críticas son puntos discontinuos.",
+            "⚛️ **Física:** Ellos son ruido blanco; tú eres la señal.",
+            "🚫 **Error 404:** Lealtad Not Found en el servidor de ellos.",
+            "⚡ **Voltaje:** Tú operas a 220V (Alta Potencia); ellos apenas llegan a 12V.",
+            "🌌 **Cosmos:** Eres Materia Bariónica (real y brillante); ellos son Energía Oscura (separan).",
+            "📐 **Geometría:** No busques ángulos con gente obtusa (>90° de terquedad).",
+            "🧬 **Biología:** Son parásitos de energía. ¡Activa el sistema inmune!",
+            "💾 **Sistema:** La lógica es un lujo que los traidores no pueden costear.",
+            "⚖️ **Ley de Newton:** Al empujarte, te dieron impulso hacia adelante.",
+            "❄️ **Termodinámica:** Mi eficiencia térmica es del 99%; la de ellos es puro calor desperdiciado.",
+            "🔗 **Química:** Son una mezcla inmiscible. Se separarán solos por diferencia de densidad."
+        ];
+
+        const fraseTactica = frasesIngeniero[Math.floor(Math.random() * frasesIngeniero.length)];
+
+        const embed = new EmbedBuilder()
+            .setTitle("🛡️ Protocolo de Protección Lógica")
+            .setDescription(fraseTactica)
+            .setColor(CONFIG.COLOR_DEFENSE)
+            .setFooter({ text: `Solicitado por el Ingeniero ${message.author.username} | Estado: ESTABLE` });
+
+        message.channel.send({ embeds: [embed] });
+    }
+
+    // !analisis (Diagnóstico de la Situación)
+    if (command === 'analisis') {
+        const embed = new EmbedBuilder()
+            .setTitle("📊 Análisis de Variables Sociales")
+            .setColor("#E74C3C") // Rojo Alerta
+            .setDescription("Escaneando entorno social...")
+            .addFields(
+                { name: 'Variable: Ex-Amigo', value: '📉 **Tendencia:** Deslealtad Crónica\n🚫 **Acción:** Bloqueo de puertos.', inline: false },
+                { name: 'Variable: Ella', value: '⚠️ **Estado:** Software Incompatible\n⚡ **Nota:** Diferencia de voltaje detectada.', inline: false },
+                { name: 'Variable: TÚ (Jeremie)', value: '🚀 **Estado:** En crecimiento exponencial\n✅ **Acción:** Continuar proyecto Lumina.', inline: false }
+            )
+            .setTimestamp();
+        
+        message.channel.send({ embeds: [embed] });
+    }
 
     // ================================
     // ⚛️ FÍSICA Y CUÁNTICA
@@ -246,16 +296,19 @@ client.on('messageCreate', async (message) => {
         message.reply(`✅ Compraste **${item}**. Balance restante: ${u.balance}.`);
     }
 
-    // !ayuda
+    // !ayuda (ACTUALIZADO CON DEFENSA)
     if (command === 'ayuda') {
         const embed = new EmbedBuilder()
-            .setTitle("🌌 Lumina Bot - Comandos")
+            .setTitle("🌌 Lumina Bot - Panel de Control")
             .setColor(CONFIG.COLOR)
+            .setDescription(`Hola, Ingeniero **${message.author.username}**. Sistemas operativos y listos.`)
             .addFields(
+                { name: '🛡️ Defensa Lógica', value: '`!sistema`, `!analisis`', inline: false },
                 { name: '⚛️ Ciencias', value: '`!gato`, `!entrelazar`, `!caida [m]`', inline: true },
                 { name: '📚 Letras', value: '`!poema [tema]`, `!corregir [texto]`', inline: true },
                 { name: '💰 Economía', value: '`!bal`, `!trabajar`, `!tienda`, `!comprar`', inline: true }
-            );
+            )
+            .setThumbnail(client.user.displayAvatarURL());
         message.channel.send({ embeds: [embed] });
     }
 });
