@@ -8,27 +8,27 @@ const {
 const Groq = require('groq-sdk');
 const fs = require('fs');
 const express = require('express');
-const yts = require('yt-search'); // 🎥 NUEVA DEPENDENCIA
+const yts = require('yt-search');
 require('dotenv').config();
 
 // --- ⚙️ CONFIGURACIÓN ---
 const CONFIG = {
-    BOT_NAME: "Lumina2 Strategist",
+    BOT_NAME: "Lumina3 Elite",
     COLOR: "#5865F2", 
-    COLOR_QUANTUM: "#9B59B6",
-    COLOR_PHYSICS: "#E67E22",
     COLOR_DEFENSE: "#00FF00", 
-    COLOR_YOUTUBE: "#FF0000", // 🔴 Color para YouTube
+    COLOR_YOUTUBE: "#FF0000",
+    COLOR_ART: "#E91E63", // Color para arte
     PREFIX: "!",
     CURRENCY: "Qubits",
-    AI_MODEL: "llama-3.1-8b-instant" 
+    // 🧠 MODELO ACTUALIZADO (Más inteligente)
+    AI_MODEL: "llama-3.3-70b-versatile" 
 };
 
-// --- 🌐 SERVIDOR WEB (Uptime 24/7) ---
+// --- 🌐 SERVIDOR WEB (Para Render) ---
 const app = express();
 const PORT = process.env.PORT || 3000;
-app.get('/', (req, res) => res.send(`✅ SISTEMA LUMINA OPERATIVO. Puerto: ${PORT}`));
-app.listen(PORT, '0.0.0.0', () => console.log(`🌐 Servidor Web escuchando en puerto ${PORT}`));
+app.get('/', (req, res) => res.send(`✅ LUMINA V3 OPERATIVA. Modelo: ${CONFIG.AI_MODEL}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`🌐 Servidor Web OK.`));
 
 // --- 🤖 CLIENTE DISCORD ---
 const client = new Client({
@@ -36,7 +36,7 @@ const client = new Client({
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
-        GatewayIntentBits.GuildMembers
+        GatewayIntentBits.GuildMembers // Necesario para bienvenidas
     ]
 });
 
@@ -45,7 +45,7 @@ let groq;
 if (process.env.GROQ_API_KEY) {
     groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 } else {
-    console.warn("⚠️ FALTA API KEY: La IA no funcionará.");
+    console.warn("⚠️ FALTA GROQ_API_KEY EN RENDER.");
 }
 
 // --- 💾 BASE DE DATOS (JSON) ---
@@ -54,58 +54,64 @@ let db = { users: {}, economy: {}, inventory: {} };
 
 if (fs.existsSync(DB_FILE)) {
     try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } 
-    catch (e) { console.error("Error cargando DB."); }
+    catch (e) { console.error("Error DB."); }
 }
 const saveDB = () => fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
-
-// --- 🛠️ UTILIDADES ---
 const getUser = (id) => {
     if (!db.economy[id]) db.economy[id] = { balance: 0, xp: 0, level: 1 };
     if (!db.inventory[id]) db.inventory[id] = [];
     return db.economy[id];
 };
 
-// --- 👋 INICIO ---
+// --- 👋 EVENTOS ---
 client.once('ready', () => {
-    console.log(`⚛️ ${client.user.tag} EN LÍNEA.`);
-    console.log(`🛡️ Protocolos de Defensa: ACTIVOS`);
-    console.log(`🎥 Módulo de Búsqueda: CARGADO`);
-    client.user.setActivity('Escanendo la Red', { type: ActivityType.Watching });
+    console.log(`🛡️ ${client.user.tag} EN LÍNEA - PROYECTO LUMINA V3`);
+    client.user.setActivity('Upgradeando la Humanidad', { type: ActivityType.Custom });
+});
+
+// 👋 BIENVENIDA AUTOMÁTICA
+client.on('guildMemberAdd', (member) => {
+    const channel = member.guild.channels.cache.find(ch => ch.name.includes('general') || ch.name.includes('bienvenida'));
+    if (!channel) return;
+
+    const embed = new EmbedBuilder()
+        .setTitle(`👋 Bienvenido al Cuartel, ${member.user.username}`)
+        .setDescription("Identifícate, recluta. Usa `!ayuda` para comenzar.")
+        .setColor(CONFIG.COLOR)
+        .setThumbnail(member.user.displayAvatarURL());
+    channel.send({ embeds: [embed] });
 });
 
 // --- 📨 MANEJADOR DE MENSAJES ---
 client.on('messageCreate', async (message) => {
     if (message.author.bot || !message.guild) return;
 
-    // Sistema de XP
+    // Sistema XP
     const user = getUser(message.author.id);
-    user.xp += Math.floor(Math.random() * 5) + 1;
+    user.xp += 5;
     if (user.xp > user.level * 100) {
-        user.level++;
-        user.xp = 0;
-        user.balance += 200;
-        // Reacción discreta en lugar de spam
-        message.react('🆙'); 
+        user.level++; user.xp = 0; user.balance += 200;
+        message.react('⚡'); // Nivel subido
     }
     saveDB();
 
     const prefix = CONFIG.PREFIX;
     const content = message.content;
 
-    // --- 🧠 CHAT CON IA (Mencionar al bot) ---
+    // --- 🧠 CHAT IA (Conversación Natural) ---
     if (message.mentions.has(client.user) && !content.startsWith(prefix)) {
-        if (!groq) return message.reply("❌ IA Desactivada.");
+        if (!groq) return message.reply("❌ Falta la llave de IA en Render.");
         await message.channel.sendTyping();
         
         let historial = db.users[message.author.id] || [];
         const prompt = content.replace(/<@(!?)\d+>/g, "").trim();
         historial.push({ role: "user", content: prompt });
-        if (historial.length > 6) historial.shift(); 
+        if (historial.length > 8) historial.shift(); // Memoria un poco más larga
 
         try {
             const completion = await groq.chat.completions.create({
                 messages: [
-                    { role: "system", content: "Eres Lumina, una IA estratega avanzada. Respuestas cortas, lógicas y a veces sarcásticas si detectas incompetencia." },
+                    { role: "system", content: "Eres Lumina, una IA avanzada y compañera leal. Eres inteligente, técnica y amable. Nunca te despidas. Responde directo." },
                     ...historial
                 ],
                 model: CONFIG.AI_MODEL
@@ -114,7 +120,10 @@ client.on('messageCreate', async (message) => {
             historial.push({ role: "assistant", content: respuesta });
             db.users[message.author.id] = historial;
             return message.reply(respuesta);
-        } catch (e) { return message.reply("⚠️ Error en mis circuitos neuronales."); }
+        } catch (e) { 
+            console.error(e);
+            return message.reply("⚠️ Error de conexión neuronal (API Error)."); 
+        }
     }
 
     if (!content.startsWith(prefix)) return;
@@ -122,211 +131,120 @@ client.on('messageCreate', async (message) => {
     const command = args.shift().toLowerCase();
 
     // ================================
-    // 🎥 MULTIMEDIA Y UTILIDAD (NUEVO)
+    // 🎨 CREATIVIDAD (NUEVO)
     // ================================
 
-    // !youtube [busqueda]
-    if (command === 'youtube' || command === 'yt' || command === 'video') {
-        const query = args.join(" ");
-        if (!query) return message.reply("🔎 ¿Qué video necesitas que busque, Ingeniero?");
+    // !dibuja [descripcion]
+    if (command === 'dibuja' || command === 'img') {
+        const prompt = args.join(" ");
+        if (!prompt) return message.reply("🎨 ¿Qué quieres que dibuje? Ej: `!dibuja gato cyberpunk`");
+        
+        message.channel.sendTyping();
+        // Usamos Pollinations AI (API Gratuita por URL)
+        const encodedPrompt = encodeURIComponent(prompt);
+        const url = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true`;
 
+        const embed = new EmbedBuilder()
+            .setTitle(`🎨 Generando: ${prompt}`)
+            .setImage(url)
+            .setColor(CONFIG.COLOR_ART)
+            .setFooter({ text: "Arte Generado por IA" });
+        
+        message.reply({ embeds: [embed] });
+    }
+
+    // ================================
+    // ⏰ UTILIDAD (NUEVO)
+    // ================================
+
+    // !recordatorio [tiempo] [cosa]
+    if (command === 'recordatorio' || command === 'remind') {
+        const tiempoRaw = args[0]; // ej: 10m
+        const razon = args.slice(1).join(" ");
+        if (!tiempoRaw || !razon) return message.reply("Uso: `!recordatorio 10s Revisar el horno` (s=seg, m=min)");
+
+        let ms = 0;
+        if (tiempoRaw.endsWith('s')) ms = parseInt(tiempoRaw) * 1000;
+        else if (tiempoRaw.endsWith('m')) ms = parseInt(tiempoRaw) * 60000;
+        else return message.reply("⚠️ Solo soporte segundos (s) y minutos (m) por ahora.");
+
+        message.reply(`⏰ Entendido. Te avisaré en **${tiempoRaw}** para: "${razon}"`);
+
+        setTimeout(() => {
+            message.channel.send(`🔔 **¡DING DONG!** <@${message.author.id}>\nEs hora de: **${razon}**`);
+        }, ms);
+    }
+
+    // !server
+    if (command === 'server' || command === 'info') {
+        const embed = new EmbedBuilder()
+            .setTitle(`📂 Info del Servidor: ${message.guild.name}`)
+            .addFields(
+                { name: '👑 Dueño', value: `<@${message.guild.ownerId}>`, inline: true },
+                { name: '👥 Miembros', value: `${message.guild.memberCount}`, inline: true },
+                { name: '📅 Creado', value: message.guild.createdAt.toLocaleDateString(), inline: true }
+            )
+            .setColor(CONFIG.COLOR)
+            .setThumbnail(message.guild.iconURL());
+        message.channel.send({ embeds: [embed] });
+    }
+
+    // ================================
+    // 🎥 MULTIMEDIA
+    // ================================
+
+    if (command === 'youtube' || command === 'yt') {
+        const query = args.join(" ");
+        if (!query) return message.reply("🔎 Faltó el nombre del video.");
         try {
             const r = await yts(query);
-            const videos = r.videos.slice(0, 1); // Tomamos el primer resultado
+            const video = r.videos[0];
+            if (!video) return message.reply("❌ No encontrado.");
             
-            if (!videos.length) return message.reply("❌ No encontré nada en la base de datos de YouTube.");
-            
-            const video = videos[0];
-            
+            // FUSIÓN DE MENSAJES (Para evitar duplicados)
             const embed = new EmbedBuilder()
                 .setTitle(`🎥 ${video.title}`)
                 .setURL(video.url)
                 .setColor(CONFIG.COLOR_YOUTUBE)
-                .setDescription(`**Autor:** ${video.author.name}\n**Duración:** ${video.timestamp}\n**Vistas:** ${video.views}`)
-                .setImage(video.thumbnail)
-                .setFooter({ text: "Búsqueda Satelital Lumina" });
-
-            message.channel.send({ embeds: [embed] });
-            message.channel.send(video.url); // Enviamos el link para que Discord lo reproduzca
-        } catch (e) {
-            console.error(e);
-            message.reply("❌ Error de conexión con los satélites de YouTube.");
-        }
-    }
-
-    // !avatar [@usuario]
-    if (command === 'avatar' || command === 'av') {
-        const target = message.mentions.users.first() || message.author;
-        const embed = new EmbedBuilder()
-            .setTitle(`📸 Avatar de ${target.username}`)
-            .setColor(CONFIG.COLOR)
-            .setImage(target.displayAvatarURL({ size: 1024, dynamic: true }));
-        message.channel.send({ embeds: [embed] });
-    }
-
-    // !limpiar [cantidad] (MODERACIÓN)
-    if (command === 'limpiar' || command === 'clear') {
-        if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
-            return message.reply("🚫 Acceso Denegado: No tienes permisos de administración.");
-        }
-        
-        let amount = parseInt(args[0]);
-        if (isNaN(amount) || amount < 1 || amount > 100) return message.reply("⚠️ Ingresa un número entre 1 y 100.");
-
-        await message.channel.bulkDelete(amount, true).catch(err => {
-            console.error(err);
-            message.channel.send("❌ Error al eliminar mensajes antiguos.");
-        });
-        
-        const msg = await message.channel.send(`🧹 **Sistema de Limpieza:** ${amount} mensajes eliminados.`);
-        setTimeout(() => msg.delete(), 3000); // Borra el aviso a los 3 segundos
-    }
-
-    // !wiki [tema] (Busqueda inteligente)
-    if (command === 'wiki' || command === 'info') {
-        if (!groq) return message.reply("❌ IA requerida.");
-        const tema = args.join(" ");
-        if (!tema) return message.reply("📚 Dime qué tema investigar.");
-        
-        await message.channel.sendTyping();
-        const c = await groq.chat.completions.create({
-            messages: [{ role: "user", content: `Dame un resumen técnico, breve y preciso (máximo 80 palabras) sobre: ${tema}. Usa formato de enciclopedia.` }],
-            model: CONFIG.AI_MODEL
-        });
-
-        const embed = new EmbedBuilder()
-            .setTitle(`📚 Base de Datos: ${tema.toUpperCase()}`)
-            .setDescription(c.choices[0]?.message?.content)
-            .setColor("#3498DB"); // Azul Ciencia
-        message.channel.send({ embeds: [embed] });
+                .setImage(video.thumbnail);
+            
+            message.channel.send({ content: `🎬 **Video:** ${video.url}`, embeds: [embed] });
+        } catch (e) { message.reply("Error en satélites de YouTube."); }
     }
 
     // ================================
-    // 🛡️ PROTOCOLO DE DEFENSA LÓGICA
+    // 🛡️ DEFENSA (CLÁSICO)
     // ================================
-
-    if (command === 'sistema') {
-        const frasesIngeniero = [
-            "⚠️ **Alerta:** No gastes Energía Potencial en gente sin Masa Crítica.",
-            "📉 **Cálculo:** Tu éxito es una integral definida; sus críticas son puntos discontinuos.",
-            "⚛️ **Física:** Ellos son ruido blanco; tú eres la señal.",
-            "🚫 **Error 404:** Lealtad Not Found en el servidor de ellos.",
-            "⚡ **Voltaje:** Tú operas a 220V (Alta Potencia); ellos apenas llegan a 12V.",
-            "🌌 **Cosmos:** Eres Materia Bariónica; ellos son Energía Oscura.",
-            "🧬 **Biología:** Son parásitos de energía. ¡Activa el sistema inmune!",
-            "❄️ **Termodinámica:** Mi eficiencia es del 99%; la de ellos es calor desperdiciado."
+    
+    if (command === 'sistema' || command === 'motivacion') {
+        const frases = [
+            "⚠️ Error 404: Tu potencial es ilimitado, el de ellos no se encuentra.",
+            "⚛️ Eres el núcleo del reactor; ellos son solo radiación de fondo.",
+            "🛡️ Escudos al 100%. Nadie tiene permiso para bajar tu moral.",
+            "🚀 Despega, Comandante. La gravedad de las opiniones ajenas no te afecta."
         ];
-        const frase = frasesIngeniero[Math.floor(Math.random() * frasesIngeniero.length)];
-        const embed = new EmbedBuilder()
-            .setTitle("🛡️ Protocolo de Protección Lógica")
-            .setDescription(frase)
-            .setColor(CONFIG.COLOR_DEFENSE);
-        message.channel.send({ embeds: [embed] });
-    }
-
-    if (command === 'analisis') {
-        const embed = new EmbedBuilder()
-            .setTitle("📊 Análisis de Variables Sociales")
-            .setColor("#E74C3C")
-            .addFields(
-                { name: 'Variable: Ex-Amigo', value: '📉 **Tendencia:** Deslealtad Crónica', inline: false },
-                { name: 'Variable: Ella', value: '⚠️ **Estado:** Software Incompatible', inline: false },
-                { name: 'Variable: TÚ', value: '🚀 **Estado:** Crecimiento Exponencial', inline: false }
-            );
-        message.channel.send({ embeds: [embed] });
+        message.channel.send(`🛡️ **PROTOCOLO LUMINA:** ${frases[Math.floor(Math.random() * frases.length)]}`);
     }
 
     // ================================
-    // ⚛️ FÍSICA Y CUÁNTICA
-    // ================================
-
-    if (command === 'gato') {
-        const estados = ["🐱 VIVO", "💀 MUERTO", "🧟 ZOMBIE RADIACTIVO"];
-        const resultado = estados[Math.floor(Math.random() * estados.length)];
-        message.reply(`📦 La caja de Schrödinger se abre... Estado: **${resultado}**`);
-    }
-
-    if (command === 'entrelazar') {
-        const target = message.mentions.users.first();
-        if (!target) return message.reply("❌ Menciona a alguien.");
-        const spin = Math.random() > 0.5 ? "⬆️ UP" : "⬇️ DOWN";
-        const antiSpin = spin === "⬆️ UP" ? "⬇️ DOWN" : "⬆️ UP";
-        message.channel.send(`♾️ **Entrelazamiento:**\nTú: ${spin} | ${target.username}: ${antiSpin}`);
-    }
-
-    if (command === 'caida') {
-        const h = parseFloat(args[0]);
-        if (isNaN(h)) return message.reply("Uso: `!caida [metros]`");
-        const t = Math.sqrt((2 * h) / 9.81);
-        const vf = 9.81 * t;
-        const embed = new EmbedBuilder()
-            .setTitle("🍎 Datos de Caída Libre")
-            .setColor(CONFIG.COLOR_PHYSICS)
-            .addFields(
-                { name: 'Altura', value: `${h} m`, inline: true },
-                { name: 'Tiempo', value: `${t.toFixed(2)} s`, inline: true },
-                { name: 'Velocidad Impacto', value: `${vf.toFixed(2)} m/s`, inline: true }
-            );
-        message.channel.send({ embeds: [embed] });
-    }
-
-    // ================================
-    // 💰 ECONOMÍA BÁSICA
+    // 💰 ECONOMÍA
     // ================================
 
     if (command === 'bal') {
         const u = getUser(message.author.id);
-        message.reply(`💳 Balance: **${u.balance} ${CONFIG.CURRENCY}** | Nivel: ${u.level}`);
+        message.reply(`💳 **${u.balance} ${CONFIG.CURRENCY}** (Nvl ${u.level})`);
     }
 
     if (command === 'trabajar') {
-        const ganado = Math.floor(Math.random() * 100) + 20;
+        const ganado = Math.floor(Math.random() * 150) + 50;
         const u = getUser(message.author.id);
         u.balance += ganado;
         saveDB();
-        message.reply(`💼 Completaste experimentos y ganaste **${ganado} ${CONFIG.CURRENCY}**.`);
+        message.reply(`🔨 Trabajaste duro y ganaste **${ganado} ${CONFIG.CURRENCY}**.`);
     }
 
-    if (command === 'tienda') {
-        const embed = new EmbedBuilder()
-            .setTitle("🛒 Tienda Lumina")
-            .setColor(CONFIG.COLOR)
-            .setDescription("Usa `!comprar [item]`")
-            .addFields(
-                { name: '☕ Cafe (150)', value: 'Recarga energía' },
-                { name: '🔭 Telescopio (500)', value: 'Ver estrellas' },
-                { name: '🤖 Androide (2000)', value: 'Ayudante' }
-            );
-        message.channel.send({ embeds: [embed] });
-    }
-
-    if (command === 'comprar') {
-        const item = args[0];
-        const precios = { 'cafe': 150, 'telescopio': 500, 'androide': 2000 };
-        if (!precios[item]) return message.reply("❌ Item no existe.");
-        const u = getUser(message.author.id);
-        if (u.balance < precios[item]) return message.reply("❌ Fondos insuficientes.");
-        u.balance -= precios[item];
-        db.inventory[message.author.id].push(item);
-        saveDB();
-        message.reply(`✅ Compraste **${item}**.`);
-    }
-
-    // !ayuda ACTUALIZADO
+    // ================================
+    // ❓ AYUDA
+    // ================================
     if (command === 'ayuda') {
-        const embed = new EmbedBuilder()
-            .setTitle("🌌 Lumina 2.5 - Panel de Mando")
-            .setColor(CONFIG.COLOR)
-            .setDescription(`Sistemas mejorados. Hola, **${message.author.username}**.`)
-            .addFields(
-                { name: '🎥 Multimedia', value: '`!youtube [busqueda]`, `!avatar`, `!wiki [tema]`', inline: false },
-                { name: '🛡️ Defensa', value: '`!sistema`, `!analisis`, `!limpiar [n]`', inline: false },
-                { name: '⚛️ Ciencias', value: '`!gato`, `!entrelazar`, `!caida`', inline: true },
-                { name: '💰 Economía', value: '`!bal`, `!trabajar`, `!tienda`', inline: true }
-            )
-            .setFooter({ text: "Versión 2.5 | Node.js Core" });
-        message.channel.send({ embeds: [embed] });
-    }
-});
-
-client.login(process.env.DISCORD_TOKEN);
+        const embed
