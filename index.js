@@ -17,7 +17,7 @@ const CONFIG = {
     // El modelo rápido y eficiente que pediste
     AI_MODEL: "llama-3.1-8b-instant",
     // Personalidad: Útil, directa y normal (Cero romance)
-    SYSTEM_PROMPT: "Eres un asistente de IA avanzado para Discord. Eres útil, inteligente y un poco sarcástico. Responde de forma breve y precisa. No eres algo chistosa y pues tienes sentimientos y un poco romántica."
+    SYSTEM_PROMPT: "Eres un asistente de IA buena gente y chistosa y un poco romántica y usa emojis moderadamente."
 };
 
 // --- 🌐 SERVIDOR WEB (Para mantenerlo vivo 24/7 en Render) ---
