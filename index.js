@@ -13,21 +13,20 @@ require('dotenv').config();
 
 // --- ⚙️ CONFIGURACIÓN ---
 const CONFIG = {
-    BOT_NAME: "Lumina3 Elite",
+    BOT_NAME: "Lumina v4 Ultimate",
     COLOR: "#5865F2", 
-    COLOR_DEFENSE: "#00FF00", 
-    COLOR_YOUTUBE: "#FF0000",
-    COLOR_ART: "#E91E63", // Color para arte
+    COLOR_ERROR: "#FF0000",
+    COLOR_SUCCESS: "#00FF00",
+    COLOR_HACK: "#000000",
     PREFIX: "!",
     CURRENCY: "Qubits",
-    // 🧠 MODELO ACTUALIZADO (Más inteligente)
     AI_MODEL: "llama-3.3-70b-versatile" 
 };
 
 // --- 🌐 SERVIDOR WEB (Para Render) ---
 const app = express();
 const PORT = process.env.PORT || 3000;
-app.get('/', (req, res) => res.send(`✅ LUMINA V3 OPERATIVA. Modelo: ${CONFIG.AI_MODEL}`));
+app.get('/', (req, res) => res.send(`✅ SISTEMA LUMINA v4 OPERATIVO. Puerto: ${PORT}`));
 app.listen(PORT, '0.0.0.0', () => console.log(`🌐 Servidor Web OK.`));
 
 // --- 🤖 CLIENTE DISCORD ---
@@ -36,7 +35,7 @@ const client = new Client({
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
-        GatewayIntentBits.GuildMembers // Necesario para bienvenidas
+        GatewayIntentBits.GuildMembers
     ]
 });
 
@@ -45,44 +44,30 @@ let groq;
 if (process.env.GROQ_API_KEY) {
     groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 } else {
-    console.warn("⚠️ FALTA GROQ_API_KEY EN RENDER.");
+    console.warn("⚠️ FALTA LA API KEY DE GROQ EN RENDER.");
 }
 
 // --- 💾 BASE DE DATOS (JSON) ---
 const DB_FILE = './database.json';
-let db = { users: {}, economy: {}, inventory: {} };
+let db = { users: {}, economy: {} };
 
 if (fs.existsSync(DB_FILE)) {
     try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } 
-    catch (e) { console.error("Error DB."); }
+    catch (e) { console.error("Error cargando DB."); }
 }
 const saveDB = () => fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+
 const getUser = (id) => {
     if (!db.economy[id]) db.economy[id] = { balance: 0, xp: 0, level: 1 };
-    if (!db.inventory[id]) db.inventory[id] = [];
     return db.economy[id];
 };
 
 // --- 👋 EVENTOS ---
 client.once('ready', () => {
-    console.log(`🛡️ ${client.user.tag} EN LÍNEA - PROYECTO LUMINA V3`);
-    client.user.setActivity('Upgradeando la Humanidad', { type: ActivityType.Custom });
+    console.log(`💀 ${client.user.tag} EN LÍNEA - MODO HACKER ACTIVADO`);
+    client.user.setActivity('Rompiendo Firewalls 🔥', { type: ActivityType.Playing });
 });
 
-// 👋 BIENVENIDA AUTOMÁTICA
-client.on('guildMemberAdd', (member) => {
-    const channel = member.guild.channels.cache.find(ch => ch.name.includes('general') || ch.name.includes('bienvenida'));
-    if (!channel) return;
-
-    const embed = new EmbedBuilder()
-        .setTitle(`👋 Bienvenido al Cuartel, ${member.user.username}`)
-        .setDescription("Identifícate, recluta. Usa `!ayuda` para comenzar.")
-        .setColor(CONFIG.COLOR)
-        .setThumbnail(member.user.displayAvatarURL());
-    channel.send({ embeds: [embed] });
-});
-
-// --- 📨 MANEJADOR DE MENSAJES ---
 client.on('messageCreate', async (message) => {
     if (message.author.bot || !message.guild) return;
 
@@ -90,28 +75,29 @@ client.on('messageCreate', async (message) => {
     const user = getUser(message.author.id);
     user.xp += 5;
     if (user.xp > user.level * 100) {
-        user.level++; user.xp = 0; user.balance += 200;
-        message.react('⚡'); // Nivel subido
+        user.level++; user.xp = 0; user.balance += 250;
+        // Reacción silenciosa para no molestar
+        message.react('⚡'); 
     }
     saveDB();
 
     const prefix = CONFIG.PREFIX;
     const content = message.content;
 
-    // --- 🧠 CHAT IA (Conversación Natural) ---
+    // --- 🧠 CHAT IA ---
     if (message.mentions.has(client.user) && !content.startsWith(prefix)) {
-        if (!groq) return message.reply("❌ Falta la llave de IA en Render.");
+        if (!groq) return message.reply("❌ Error: No tengo cerebro (Falta API Key).");
         await message.channel.sendTyping();
         
         let historial = db.users[message.author.id] || [];
         const prompt = content.replace(/<@(!?)\d+>/g, "").trim();
         historial.push({ role: "user", content: prompt });
-        if (historial.length > 8) historial.shift(); // Memoria un poco más larga
+        if (historial.length > 10) historial.shift(); 
 
         try {
             const completion = await groq.chat.completions.create({
                 messages: [
-                    { role: "system", content: "Eres Lumina, una IA avanzada y compañera leal. Eres inteligente, técnica y amable. Nunca te despidas. Responde directo." },
+                    { role: "system", content: "Eres Lumina, una IA sarcástica, divertida y hacker. Te gusta usar emojis técnicos. Respuestas cortas." },
                     ...historial
                 ],
                 model: CONFIG.AI_MODEL
@@ -122,7 +108,7 @@ client.on('messageCreate', async (message) => {
             return message.reply(respuesta);
         } catch (e) { 
             console.error(e);
-            return message.reply("⚠️ Error de conexión neuronal (API Error)."); 
+            return message.reply("⚠️ Error en la Matrix (API Error)."); 
         }
     }
 
@@ -131,120 +117,63 @@ client.on('messageCreate', async (message) => {
     const command = args.shift().toLowerCase();
 
     // ================================
-    // 🎨 CREATIVIDAD (NUEVO)
+    // 🎮 JUEGOS Y DIVERSIÓN (NUEVO)
     // ================================
 
-    // !dibuja [descripcion]
-    if (command === 'dibuja' || command === 'img') {
-        const prompt = args.join(" ");
-        if (!prompt) return message.reply("🎨 ¿Qué quieres que dibuje? Ej: `!dibuja gato cyberpunk`");
+    // !hack @usuario
+    if (command === 'hack') {
+        const target = message.mentions.users.first() || message.author;
+        const msg = await message.channel.send(`💻 Iniciando ataque DDoS a **${target.username}**...`);
         
-        message.channel.sendTyping();
-        // Usamos Pollinations AI (API Gratuita por URL)
-        const encodedPrompt = encodeURIComponent(prompt);
-        const url = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true`;
-
-        const embed = new EmbedBuilder()
-            .setTitle(`🎨 Generando: ${prompt}`)
-            .setImage(url)
-            .setColor(CONFIG.COLOR_ART)
-            .setFooter({ text: "Arte Generado por IA" });
-        
-        message.reply({ embeds: [embed] });
+        setTimeout(() => msg.edit(`⏳ [20%] Rompiendo contraseñas...`), 1500);
+        setTimeout(() => msg.edit(`📂 [50%] Descargando historial de búsqueda... 😳`), 3000);
+        setTimeout(() => msg.edit(`🔓 [80%] Accediendo a la cámara frontal...`), 4500);
+        setTimeout(() => msg.edit(`✅ **HACKEO COMPLETADO.**\nIP: 192.168.1.69\nContraseña: "amo_a_mi_ex_123"\nDinero robado: 0 ${CONFIG.CURRENCY}`), 6000);
     }
 
-    // ================================
-    // ⏰ UTILIDAD (NUEVO)
-    // ================================
+    // !ship @usuario
+    if (command === 'ship' || command === 'amor') {
+        const target = message.mentions.users.first();
+        if (!target) return message.reply("💔 Menciona a alguien para calcular el amor.");
+        
+        const porcentaje = Math.floor(Math.random() * 101);
+        let mensaje = "";
+        let color = "#FF0000";
 
-    // !recordatorio [tiempo] [cosa]
-    if (command === 'recordatorio' || command === 'remind') {
-        const tiempoRaw = args[0]; // ej: 10m
-        const razon = args.slice(1).join(" ");
-        if (!tiempoRaw || !razon) return message.reply("Uso: `!recordatorio 10s Revisar el horno` (s=seg, m=min)");
+        if (porcentaje < 20) { mensaje = "💀 Sal de ahí soldado. Misión suicida."; color = "#000000"; }
+        else if (porcentaje < 50) { mensaje = "😐 Meh... tal vez si le invitas unos tacos."; color = "#FFA500"; }
+        else if (porcentaje < 80) { mensaje = "🔥 Hay chispa. Procedan con precaución."; color = "#FF69B4"; }
+        else { mensaje = "💍 ¡BODA INMINENTE! Son el uno para el otro."; color = "#FF0000"; }
 
-        let ms = 0;
-        if (tiempoRaw.endsWith('s')) ms = parseInt(tiempoRaw) * 1000;
-        else if (tiempoRaw.endsWith('m')) ms = parseInt(tiempoRaw) * 60000;
-        else return message.reply("⚠️ Solo soporte segundos (s) y minutos (m) por ahora.");
-
-        message.reply(`⏰ Entendido. Te avisaré en **${tiempoRaw}** para: "${razon}"`);
-
-        setTimeout(() => {
-            message.channel.send(`🔔 **¡DING DONG!** <@${message.author.id}>\nEs hora de: **${razon}**`);
-        }, ms);
-    }
-
-    // !server
-    if (command === 'server' || command === 'info') {
         const embed = new EmbedBuilder()
-            .setTitle(`📂 Info del Servidor: ${message.guild.name}`)
-            .addFields(
-                { name: '👑 Dueño', value: `<@${message.guild.ownerId}>`, inline: true },
-                { name: '👥 Miembros', value: `${message.guild.memberCount}`, inline: true },
-                { name: '📅 Creado', value: message.guild.createdAt.toLocaleDateString(), inline: true }
-            )
-            .setColor(CONFIG.COLOR)
-            .setThumbnail(message.guild.iconURL());
+            .setTitle(`💘 Análisis de Amor: ${message.author.username} + ${target.username}`)
+            .setDescription(`**Compatibilidad:** ${porcentaje}%\n\n${mensaje}`)
+            .setColor(color);
         message.channel.send({ embeds: [embed] });
     }
 
-    // ================================
-    // 🎥 MULTIMEDIA
-    // ================================
+    // !ppt [piedra/papel/tijera]
+    if (command === 'ppt') {
+        const opciones = ["piedra", "papel", "tijera"];
+        const eleccionUsuario = args[0]?.toLowerCase();
+        
+        if (!opciones.includes(eleccionUsuario)) return message.reply("Uso: `!ppt piedra`, `!ppt papel` o `!ppt tijera`.");
 
-    if (command === 'youtube' || command === 'yt') {
-        const query = args.join(" ");
-        if (!query) return message.reply("🔎 Faltó el nombre del video.");
-        try {
-            const r = await yts(query);
-            const video = r.videos[0];
-            if (!video) return message.reply("❌ No encontrado.");
-            
-            // FUSIÓN DE MENSAJES (Para evitar duplicados)
-            const embed = new EmbedBuilder()
-                .setTitle(`🎥 ${video.title}`)
-                .setURL(video.url)
-                .setColor(CONFIG.COLOR_YOUTUBE)
-                .setImage(video.thumbnail);
-            
-            message.channel.send({ content: `🎬 **Video:** ${video.url}`, embeds: [embed] });
-        } catch (e) { message.reply("Error en satélites de YouTube."); }
+        const eleccionBot = opciones[Math.floor(Math.random() * 3)];
+        let resultado = "";
+
+        if (eleccionUsuario === eleccionBot) resultado = "🤝 Empate táctico.";
+        else if (
+            (eleccionUsuario === "piedra" && eleccionBot === "tijera") ||
+            (eleccionUsuario === "papel" && eleccionBot === "piedra") ||
+            (eleccionUsuario === "tijera" && eleccionBot === "papel")
+        ) resultado = "🏆 **¡Ganaste!**";
+        else resultado = "💀 **Perdiste.** (La IA domina el mundo)";
+
+        message.reply(`Tú: **${eleccionUsuario}** vs Yo: **${eleccionBot}**\n\n${resultado}`);
     }
 
-    // ================================
-    // 🛡️ DEFENSA (CLÁSICO)
-    // ================================
-    
-    if (command === 'sistema' || command === 'motivacion') {
-        const frases = [
-            "⚠️ Error 404: Tu potencial es ilimitado, el de ellos no se encuentra.",
-            "⚛️ Eres el núcleo del reactor; ellos son solo radiación de fondo.",
-            "🛡️ Escudos al 100%. Nadie tiene permiso para bajar tu moral.",
-            "🚀 Despega, Comandante. La gravedad de las opiniones ajenas no te afecta."
-        ];
-        message.channel.send(`🛡️ **PROTOCOLO LUMINA:** ${frases[Math.floor(Math.random() * frases.length)]}`);
-    }
-
-    // ================================
-    // 💰 ECONOMÍA
-    // ================================
-
-    if (command === 'bal') {
-        const u = getUser(message.author.id);
-        message.reply(`💳 **${u.balance} ${CONFIG.CURRENCY}** (Nvl ${u.level})`);
-    }
-
-    if (command === 'trabajar') {
-        const ganado = Math.floor(Math.random() * 150) + 50;
-        const u = getUser(message.author.id);
-        u.balance += ganado;
-        saveDB();
-        message.reply(`🔨 Trabajaste duro y ganaste **${ganado} ${CONFIG.CURRENCY}**.`);
-    }
-
-    // ================================
-    // ❓ AYUDA
-    // ================================
-    if (command === 'ayuda') {
-        const embed
+    // !azar [pregunta]
+    if (command === 'azar' || command === '8ball') {
+        if (!args.length) return message.reply("🎱 Pregunta algo.");
+        const respuestas = ["Sí, definitivamente
