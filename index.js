@@ -189,3 +189,6 @@ client.on('messageCreate', async (message) => {
         const r = respuestas[Math.floor(Math.random() * respuestas.length)];
         message.reply(`🎱 **La Bola 8 dice:** ${r}`);
     }
+}); // <--- ESTO CIERRA EL EVENTO DE MENSAJES
+
+client.login(process.env.DISCORD_TOKEN); // <--- ESTO ENCIENDE EL BOT
