@@ -176,4 +176,16 @@ client.on('messageCreate', async (message) => {
     // !azar [pregunta]
     if (command === 'azar' || command === '8ball') {
         if (!args.length) return message.reply("🎱 Pregunta algo.");
-        const respuestas = ["Sí, definitivamente
+        
+        // HE CAMBIADO LAS COMILLAS DOBLES POR SIMPLES PARA EVITAR ERRORES
+        const respuestas = [
+            'Claro que si.', 
+            'Ni lo sueñes.', 
+            'Pregunta de nuevo.', 
+            'Definitivamente NO.', 
+            'Es muy probable.'
+        ];
+        
+        const r = respuestas[Math.floor(Math.random() * respuestas.length)];
+        message.reply(`🎱 **La Bola 8 dice:** ${r}`);
+    }
