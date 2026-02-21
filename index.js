@@ -7,8 +7,11 @@ const {
     ActionRowBuilder, 
     ButtonBuilder, 
     ButtonStyle,
-    ComponentType 
+    ComponentType,
+    Collection // 👈 ¡Agregado para el Slash Command!
 } = require('discord.js');
+const fs = require('node:fs'); // 👈 ¡Agregado para leer la carpeta de comandos!
+const path = require('node:path'); // 👈 ¡Agregado para las rutas!
 const Groq = require('groq-sdk');
 const express = require('express');
 const yts = require('yt-search');
@@ -19,13 +22,11 @@ const CONFIG = {
     PREFIX: "!",
     COLOR: "#0099ff",
     AI_MODEL: "llama-3.1-8b-instant",
-    // Personalidad base
     SYSTEM_PROMPT: "Eres un asistente de IA buena gente, chistosa y un poco romántica."
 };
 
-// Variables dinámicas
 let currentPersonality = CONFIG.SYSTEM_PROMPT;
-const snipes = new Map(); // Memoria para mensajes borrados
+const snipes = new Map();
 
 // --- 🌐 SERVIDOR WEB (Keep-Alive) ---
 const app = express();
@@ -43,6 +44,22 @@ const client = new Client({
     ]
 });
 
+// --- 📂 RADAR DE SLASH COMMANDS (/fuerza) ---
+client.commands = new Collection();
+const commandsPath = path.join(__dirname, 'commands');
+if (fs.existsSync(commandsPath)) {
+    const fisicaPath = path.join(commandsPath, 'fisica');
+    if (fs.existsSync(fisicaPath)) {
+        const commandFiles = fs.readdirSync(fisicaPath).filter(file => file.endsWith('.js'));
+        for (const file of commandFiles) {
+            const command = require(path.join(fisicaPath, file));
+            if ('data' in command && 'execute' in command) {
+                client.commands.set(command.data.name, command);
+            }
+        }
+    }
+}
+
 // --- 🧠 CEREBRO IA (GROQ) ---
 let groq;
 if (process.env.GROQ_API_KEY) {
@@ -57,7 +74,6 @@ client.once('ready', () => {
     client.user.setActivity('!duelo | Esperando retador ⚔️', { type: ActivityType.Competing });
 });
 
-// 👋 BIENVENIDA AUTOMÁTICA
 client.on('guildMemberAdd', member => {
     const channel = member.guild.channels.cache.find(ch => ch.name.includes('general') || ch.name.includes('bienvenida'));
     if (!channel) return;
@@ -71,7 +87,6 @@ client.on('guildMemberAdd', member => {
     channel.send({ embeds: [embed] });
 });
 
-// 👻 DETECTOR DE MENSAJES BORRADOS (SNIPE)
 client.on('messageDelete', message => {
     if (message.author.bot) return;
     snipes.set(message.channel.id, {
@@ -82,13 +97,27 @@ client.on('messageDelete', message => {
     });
 });
 
+// --- ⚡ INTERCEPTOR DE SLASH COMMANDS (/) ---
+client.on('interactionCreate', async interaction => {
+    if (!interaction.isChatInputCommand()) return;
+    const command = interaction.client.commands.get(interaction.commandName);
+    if (!command) return;
+    try {
+        await command.execute(interaction);
+    } catch (error) {
+        console.error(error);
+        await interaction.reply({ content: '❌ Hubo un error al calcular.', ephemeral: true });
+    }
+});
+
+// --- 🛠️ INTERCEPTOR DE MENSAJES NORMALES (!) ---
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
     const prefix = CONFIG.PREFIX;
     
-    // --- 🧠 CHAT CON IA ---
+    // IA Chat
     if (message.mentions.has(client.user) && !message.content.startsWith(prefix)) {
-        if (!groq) return message.reply("💤 Cerebro desconectado.");
+        if (!groq) return message.reply("💤 Cerebro desconectado. Falta la API Key de Groq.");
         await message.channel.sendTyping();
 
         if (!conversacion[message.author.id]) conversacion[message.author.id] = [];
@@ -108,131 +137,73 @@ client.on('messageCreate', async (message) => {
         } catch (error) { console.error(error); }
     }
 
-    // --- 🛠️ COMANDOS ---
     if (!message.content.startsWith(prefix)) return;
     const args = message.content.slice(prefix.length).trim().split(/ +/);
     const command = args.shift().toLowerCase();
 
-    // ⚔️ COMANDO IMPRESIONANTE: DUELO RPG
+    // Comandos de tu código (duelo, snipe, modo, yt, avatar, clear, ayuda)
     if (command === 'duelo' || command === 'fight') {
-        let hpUser = 100;
-        let hpBot = 100;
-
+        let hpUser = 100; let hpBot = 100;
         const getBar = (hp) => {
             const full = Math.floor(hp / 10);
             return "🟩".repeat(full) + "🟥".repeat(10 - full);
         };
-
-        const embedGame = new EmbedBuilder()
-            .setColor("#FF0000")
-            .setTitle(`⚔️ DUELO: ${message.author.username} vs BOT`)
-            .setDescription(`**Tú:** ${hpUser} HP\n${getBar(hpUser)}\n\n**Bot:** ${hpBot} HP\n${getBar(hpBot)}`)
-            .setFooter({ text: "¡Es tu turno! Elige una acción." });
-
+        const embedGame = new EmbedBuilder().setColor("#FF0000").setTitle(`⚔️ DUELO: ${message.author.username} vs BOT`).setDescription(`**Tú:** ${hpUser} HP\n${getBar(hpUser)}\n\n**Bot:** ${hpBot} HP\n${getBar(hpBot)}`).setFooter({ text: "¡Es tu turno! Elige una acción." });
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId('atacar').setLabel('🗡️ Atacar').setStyle(ButtonStyle.Danger),
             new ButtonBuilder().setCustomId('curar').setLabel('🧪 Curar').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId('huir').setLabel('🏃 Huir').setStyle(ButtonStyle.Secondary)
         );
-
         const gameMsg = await message.reply({ embeds: [embedGame], components: [row] });
-
         const collector = gameMsg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 60000 });
 
         collector.on('collect', async i => {
             if (i.user.id !== message.author.id) return i.reply({ content: "❌ ¡No es tu pelea!", ephemeral: true });
-
-            let log = "";
-            let userMove = i.customId;
-
-            // Turno del Jugador
+            let log = ""; let userMove = i.customId;
             if (userMove === 'atacar') {
-                const dmg = Math.floor(Math.random() * 20) + 5;
-                hpBot -= dmg;
-                log += `🗡️ Golpeaste al bot y le quitaste **${dmg}** de vida.\n`;
+                const dmg = Math.floor(Math.random() * 20) + 5; hpBot -= dmg; log += `🗡️ Golpeaste al bot y le quitaste **${dmg}** de vida.\n`;
             } else if (userMove === 'curar') {
-                const heal = Math.floor(Math.random() * 15) + 5;
-                hpUser += heal;
-                if (hpUser > 100) hpUser = 100;
-                log += `🧪 Te tomaste una poción y recuperaste **${heal}** HP.\n`;
+                const heal = Math.floor(Math.random() * 15) + 5; hpUser += heal; if (hpUser > 100) hpUser = 100; log += `🧪 Te tomaste una poción y recuperaste **${heal}** HP.\n`;
             } else if (userMove === 'huir') {
-                await i.update({ content: "🏃 Escapaste como una gallina.", components: [] });
-                return collector.stop();
+                await i.update({ content: "🏃 Escapaste como una gallina.", components: [] }); return collector.stop();
             }
-
-            // Checar si el bot murió
             if (hpBot <= 0) {
                 const winEmbed = new EmbedBuilder().setColor("#FFD700").setTitle("🏆 ¡VICTORIA!").setDescription(`Le diste una paliza al bot.\n${log}`);
-                await i.update({ embeds: [winEmbed], components: [] });
-                return collector.stop();
+                await i.update({ embeds: [winEmbed], components: [] }); return collector.stop();
             }
-
-            // Turno del Bot
-            const botDmg = Math.floor(Math.random() * 25) + 2;
-            hpUser -= botDmg;
-            log += `🤖 El bot te contraataca y te quita **${botDmg}** de vida.`;
-
-            // Checar si el usuario murió
+            const botDmg = Math.floor(Math.random() * 25) + 2; hpUser -= botDmg; log += `🤖 El bot te contraataca y te quita **${botDmg}** de vida.`;
             if (hpUser <= 0) {
                 const loseEmbed = new EmbedBuilder().setColor("#000000").setTitle("☠️ HAS MUERTO").setDescription(`El bot te aniquiló.\n${log}`);
-                await i.update({ embeds: [loseEmbed], components: [] });
-                return collector.stop();
+                await i.update({ embeds: [loseEmbed], components: [] }); return collector.stop();
             }
-
-            // Actualizar tablero
             embedGame.setDescription(`**Tú:** ${hpUser} HP\n${getBar(hpUser)}\n\n**Bot:** ${hpBot} HP\n${getBar(hpBot)}\n\n📜 **Log:**\n${log}`);
             await i.update({ embeds: [embedGame] });
         });
     }
 
-    // 👻 COMANDO: SNIPE (Ver mensaje borrado)
     if (command === 'snipe') {
         const msg = snipes.get(message.channel.id);
         if (!msg) return message.reply("💨 No he visto mensajes borrados recientemente.");
-
-        const embed = new EmbedBuilder()
-            .setColor("#FF4500")
-            .setAuthor({ name: msg.author.tag, iconURL: msg.author.displayAvatarURL() })
-            .setDescription(msg.content || "Solo imagen")
-            .setFooter({ text: `Borrado hace: ${Math.floor((new Date() - msg.timestamp) / 1000)} segundos` });
-        
+        const embed = new EmbedBuilder().setColor("#FF4500").setAuthor({ name: msg.author.tag, iconURL: msg.author.displayAvatarURL() }).setDescription(msg.content || "Solo imagen").setFooter({ text: `Borrado hace: ${Math.floor((new Date() - msg.timestamp) / 1000)} segundos` });
         if (msg.image) embed.setImage(msg.image);
         message.reply({ embeds: [embed] });
     }
 
-    // 🎭 COMANDO: CAMBIAR PERSONALIDAD
     if (command === 'modo') {
         const modo = args[0]?.toLowerCase();
-        if (modo === 'toxico') {
-            currentPersonality = "Eres una IA extremadamente tóxica, grosera y sarcástica. Insultas sutilmente a los usuarios.";
-            message.reply("🤬 **MODO TÓXICO ACTIVADO:** ¿Qué quieres ahora, molestia?");
-        } else if (modo === 'amor') {
-            currentPersonality = "Eres una IA enamorada, muy dulce, usas muchos corazones y tratas al usuario como 'mi amor'.";
-            message.reply("💖 **MODO AMOR ACTIVADO:** Hola bebé, ¿en qué te ayudo?");
-        } else if (modo === 'hacker') {
-            currentPersonality = "Eres una IA hacker experta en ciberseguridad. Usas términos técnicos y eres fría y precisa.";
-            message.reply("💻 **MODO HACKER ACTIVADO:** Sistema listo. Esperando input.");
-        } else if (modo === 'normal') {
-            currentPersonality = CONFIG.SYSTEM_PROMPT;
-            message.reply("🤖 **MODO NORMAL:** Reiniciando protocolos de personalidad.");
-        } else {
-            message.reply("🎭 Modos disponibles: `toxico`, `amor`, `hacker`, `normal`.");
-        }
+        if (modo === 'toxico') { currentPersonality = "Eres una IA extremadamente tóxica, grosera y sarcástica. Insultas sutilmente a los usuarios."; message.reply("🤬 **MODO TÓXICO ACTIVADO:** ¿Qué quieres ahora, molestia?"); } 
+        else if (modo === 'amor') { currentPersonality = "Eres una IA enamorada, muy dulce, usas muchos corazones y tratas al usuario como 'mi amor'."; message.reply("💖 **MODO AMOR ACTIVADO:** Hola bebé, ¿en qué te ayudo?"); } 
+        else if (modo === 'hacker') { currentPersonality = "Eres una IA hacker experta en ciberseguridad. Usas términos técnicos y eres fría y precisa."; message.reply("💻 **MODO HACKER ACTIVADO:** Sistema listo. Esperando input."); } 
+        else if (modo === 'normal') { currentPersonality = CONFIG.SYSTEM_PROMPT; message.reply("🤖 **MODO NORMAL:** Reiniciando protocolos de personalidad."); } 
+        else { message.reply("🎭 Modos disponibles: `toxico`, `amor`, `hacker`, `normal`."); }
     }
 
-    // 📺 YOUTUBE
     if (command === 'yt') {
         const q = args.join(" ");
         if (!q) return message.reply("❌ Faltó la búsqueda.");
-        try {
-            const r = await yts(q);
-            const v = r.videos[0];
-            if (v) message.reply(`📺 **${v.title}**: ${v.url}`);
-            else message.reply("❌ Nada encontrado.");
-        } catch (e) { console.error(e); }
+        try { const r = await yts(q); const v = r.videos[0]; if (v) message.reply(`📺 **${v.title}**: ${v.url}`); else message.reply("❌ Nada encontrado."); } catch (e) { console.error(e); }
     }
 
-    // 🛠️ UTILS
     if (command === 'avatar') {
         const u = message.mentions.users.first() || message.author;
         message.reply({ embeds: [new EmbedBuilder().setTitle(`Avatar de ${u.username}`).setImage(u.displayAvatarURL({ size: 1024, dynamic: true }))] });
@@ -244,18 +215,15 @@ client.on('messageCreate', async (message) => {
         if (n > 0 && n < 100) message.channel.bulkDelete(n, true);
     }
     
-    // ℹ️ AYUDA
     if (command === 'ayuda') {
-        const embed = new EmbedBuilder()
-            .setColor(CONFIG.COLOR)
-            .setTitle("🔥 COMANDOS TITÁN")
-            .addFields(
-                { name: '⚔️ JUEGO', value: '`!duelo` - Pelea RPG contra la IA' },
-                { name: '👻 CHISME', value: '`!snipe` - Ver último mensaje borrado' },
-                { name: '🎭 MODOS', value: '`!modo [toxico/amor/hacker]`' },
-                { name: '🤖 IA', value: '`@Mencióname`' },
-                { name: '📺 MEDIA', value: '`!yt`, `!avatar`' }
-            );
+        const embed = new EmbedBuilder().setColor(CONFIG.COLOR).setTitle("🔥 COMANDOS TITÁN").addFields(
+            { name: '⚔️ JUEGO', value: '`!duelo` - Pelea RPG contra la IA' },
+            { name: '👻 CHISME', value: '`!snipe` - Ver último mensaje borrado' },
+            { name: '🎭 MODOS', value: '`!modo [toxico/amor/hacker]`' },
+            { name: '🤖 IA', value: '`@Mencióname`' },
+            { name: '📺 MEDIA', value: '`!yt`, `!avatar`' },
+            { name: '🍎 FÍSICA', value: '`/fuerza` - Calcula leyes de Newton' }
+        );
         message.reply({ embeds: [embed] });
     }
 });
