@@ -25,7 +25,7 @@ for (const folder of commandFolders) {
 }
 
 // Preparamos la conexión segura con Discord usando tu Token
-const rest = new REST().setToken(process.env.TOKEN);
+const rest = new REST().setToken(process.env.DISCORD_TOKEN);
 
 // Ejecutamos el envío a la Matrix de Discord
 (async () => {
