@@ -167,4 +167,74 @@ client.on('messageCreate', async (message) => {
         const collector = gameMsg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 60000 });
 
         collector.on('collect', async i => {
-            if (i.user.id !==
+            if (i.user.id !== message.author.id) return i.reply({ content: "❌ ¡No es tu pelea!", ephemeral: true });
+            let log = ""; let userMove = i.customId;
+            if (userMove === 'atacar') {
+                const dmg = Math.floor(Math.random() * 20) + 5; hpBot -= dmg; log += `🗡️ Golpeaste al bot y le quitaste **${dmg}** de vida.\n`;
+            } else if (userMove === 'curar') {
+                const heal = Math.floor(Math.random() * 15) + 5; hpUser += heal; if (hpUser > 100) hpUser = 100; log += `🧪 Te tomaste una poción y recuperaste **${heal}** HP.\n`;
+            } else if (userMove === 'huir') {
+                await i.update({ content: "🏃 Escapaste como una gallina.", components: [] }); return collector.stop();
+            }
+            if (hpBot <= 0) {
+                const winEmbed = new EmbedBuilder().setColor("#FFD700").setTitle("🏆 ¡VICTORIA!").setDescription(`Le diste una paliza al bot.\n${log}`);
+                await i.update({ embeds: [winEmbed], components: [] }); return collector.stop();
+            }
+            const botDmg = Math.floor(Math.random() * 25) + 2; hpUser -= botDmg; log += `🤖 El bot te contraataca y te quita **${botDmg}** de vida.`;
+            if (hpUser <= 0) {
+                const loseEmbed = new EmbedBuilder().setColor("#000000").setTitle("☠️ HAS MUERTO").setDescription(`El bot te aniquiló.\n${log}`);
+                await i.update({ embeds: [loseEmbed], components: [] }); return collector.stop();
+            }
+            embedGame.setDescription(`**Tú:** ${hpUser} HP\n${getBar(hpUser)}\n\n**Bot:** ${hpBot} HP\n${getBar(hpBot)}\n\n📜 **Log:**\n${log}`);
+            await i.update({ embeds: [embedGame] });
+        });
+    }
+
+    if (command === 'snipe') {
+        const msg = snipes.get(message.channel.id);
+        if (!msg) return message.reply("💨 No he visto mensajes borrados recientemente.");
+        const embed = new EmbedBuilder().setColor("#FF4500").setAuthor({ name: msg.author.tag, iconURL: msg.author.displayAvatarURL() }).setDescription(msg.content || "Solo imagen").setFooter({ text: `Borrado hace: ${Math.floor((new Date() - msg.timestamp) / 1000)} segundos` });
+        if (msg.image) embed.setImage(msg.image);
+        message.reply({ embeds: [embed] });
+    }
+
+    if (command === 'modo') {
+        const modo = args[0]?.toLowerCase();
+        if (modo === 'toxico') { currentPersonality = "Eres una IA extremadamente tóxica, grosera y sarcástica. Insultas sutilmente a los usuarios."; message.reply("🤬 **MODO TÓXICO ACTIVADO:** ¿Qué quieres ahora, molestia?"); } 
+        else if (modo === 'amor') { currentPersonality = "Eres una IA enamorada, muy dulce, usas muchos corazones y tratas al usuario como 'mi amor'."; message.reply("💖 **MODO AMOR ACTIVADO:** Hola bebé, ¿en qué te ayudo?"); } 
+        else if (modo === 'hacker') { currentPersonality = "Eres una IA hacker experta en ciberseguridad. Usas términos técnicos y eres fría y precisa."; message.reply("💻 **MODO HACKER ACTIVADO:** Sistema listo. Esperando input."); } 
+        else if (modo === 'normal') { currentPersonality = CONFIG.SYSTEM_PROMPT; message.reply("🤖 **MODO NORMAL:** Reiniciando protocolos de personalidad."); } 
+        else { message.reply("🎭 Modos disponibles: `toxico`, `amor`, `hacker`, `normal`."); }
+    }
+
+    if (command === 'yt') {
+        const q = args.join(" ");
+        if (!q) return message.reply("❌ Faltó la búsqueda.");
+        try { const r = await yts(q); const v = r.videos[0]; if (v) message.reply(`📺 **${v.title}**: ${v.url}`); else message.reply("❌ Nada encontrado."); } catch (e) { console.error(e); }
+    }
+
+    if (command === 'avatar') {
+        const u = message.mentions.users.first() || message.author;
+        message.reply({ embeds: [new EmbedBuilder().setTitle(`Avatar de ${u.username}`).setImage(u.displayAvatarURL({ size: 1024, dynamic: true }))] });
+    }
+
+    if (command === 'clear') {
+        if (!message.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) return;
+        const n = parseInt(args[0]);
+        if (n > 0 && n < 100) message.channel.bulkDelete(n, true);
+    }
+    
+    if (command === 'ayuda') {
+        const embed = new EmbedBuilder().setColor(CONFIG.COLOR).setTitle("🔥 COMANDOS TITÁN").addFields(
+            { name: '⚔️ JUEGO', value: '`!duelo` - Pelea RPG contra la IA' },
+            { name: '👻 CHISME', value: '`!snipe` - Ver último mensaje borrado' },
+            { name: '🎭 MODOS', value: '`!modo [toxico/amor/hacker]`' },
+            { name: '🤖 IA', value: '`@Mencióname`' },
+            { name: '📺 MEDIA', value: '`!yt`, `!avatar`' },
+            { name: '🍎 FÍSICA', value: '`/fuerza` - Calcula leyes de Newton' }
+        );
+        message.reply({ embeds: [embed] });
+    }
+});
+
+client.login(process.env.DISCORD_TOKEN);
