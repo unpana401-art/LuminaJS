@@ -10,12 +10,16 @@ module.exports = {
             .setRequired(true)),
 
     async execute(interaction) {
-        const url = interaction.options.getString('enlace');
-        if (!url.startsWith('http')) return interaction.reply({ content: '❌ Error: Necesito un link válido con http:// o https://', ephemeral: true });
+        const urlOriginal = interaction.options.getString('enlace');
+        
+        if (!urlOriginal.startsWith('http')) {
+            return interaction.reply({ content: '❌ Error: Necesito un link válido con http:// o https://', ephemeral: true });
+        }
 
         await interaction.deferReply();
-        // Usamos la API pública de Thum.io para renderizar la página
-        const image = `https://image.thum.io/get/${url}`;
+        
+        // 🔥 CAMBIO DE SATÉLITE: Usamos la API de capturas de WordPress
+        const image = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(urlOriginal)}?w=1280&h=720`;
         
         const embed = new EmbedBuilder()
             .setColor('#00FFFF')
