@@ -14,7 +14,7 @@ const fs = require('node:fs'); // 👈 ¡Agregado para leer la carpeta de comand
 const path = require('node:path'); // 👈 ¡Agregado para las rutas!
 const Groq = require('groq-sdk');
 const express = require('express');
-const yts = require('yt-search');
+// SE ELIMINÓ: const yts = require('yt-search');
 require('dotenv').config();
 
 // --- ⚙️ CONFIGURACIÓN DEL SISTEMA ---
@@ -207,10 +207,31 @@ client.on('messageCreate', async (message) => {
         else { message.reply("🎭 Modos disponibles: `toxico`, `amor`, `hacker`, `normal`."); }
     }
 
+    // --- NUEVO COMANDO YT (API OFICIAL) ---
     if (command === 'yt') {
         const q = args.join(" ");
         if (!q) return message.reply("❌ Faltó la búsqueda.");
-        try { const r = await yts(q); const v = r.videos[0]; if (v) message.reply(`📺 **${v.title}**: ${v.url}`); else message.reply("❌ Nada encontrado."); } catch (e) { console.error(e); }
+        
+        if (!process.env.YOUTUBE_API_KEY) return message.reply("❌ Falla en la matriz: Falta la API Key de YouTube.");
+
+        try { 
+            const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(q)}&key=${process.env.YOUTUBE_API_KEY}`;
+            const response = await fetch(url);
+            const data = await response.json();
+            
+            if (data.items && data.items.length > 0) {
+                const videoId = data.items[0].id.videoId;
+                const title = data.items[0].snippet.title;
+                const cleanTitle = title.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+                
+                message.reply(`📺 **${cleanTitle}**\nhttps://www.youtube.com/watch?v=${videoId}`); 
+            } else { 
+                message.reply("❌ Nada encontrado en la matriz de YouTube."); 
+            } 
+        } catch (e) { 
+            console.error("Error en API YT:", e); 
+            message.reply("❌ Escudo de YouTube detectado. Error de conexión."); 
+        }
     }
 
     if (command === 'avatar') {
