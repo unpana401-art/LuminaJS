@@ -1,13 +1,13 @@
-const { Client, GatewayIntentBits, REST, Routes } = require('discord.js');
+const { Client, GatewayIntentBits, REST, Routes, Collection } = require('discord.js');
 const { Groq } = require('groq-sdk');
+const fs = require('node:fs');
+const path = require('node:path');
 require('dotenv').config();
 
-// Inicializar Groq
-const groq = new Groq({
-    apiKey: process.env.GROQ_API_KEY,
-});
+// Inicialización de la IA Groq
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// Inicializar Discord Client
+// Configuración del cliente de Discord con los permisos (intents) necesarios
 const client = new Client({
     intents: [
         GatewayIntentBits.Guilds,
@@ -16,76 +16,107 @@ const client = new Client({
     ],
 });
 
-// Definir los comandos de barra (Slash Commands)
-const commands = [
-    {
-        name: 'ping',
-        description: 'Verifica la latencia del bot.',
-    },
-    {
-        name: 'info',
-        description: 'Muestra información sobre LuminaJS.',
+// Colección para almacenar los comandos y array para registrarlos en la API
+client.commands = new Collection();
+const commandsJSON = [];
+
+// Ruta a la carpeta de comandos
+const commandsPath = path.join(__dirname, 'commands');
+
+// Verificación de seguridad: comprobar si la carpeta existe antes de leerla
+if (fs.existsSync(commandsPath)) {
+    const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+
+    for (const file of commandFiles) {
+        const filePath = path.join(commandsPath, file);
+        const command = require(filePath);
+        
+        // Validar que el comando tenga la estructura correcta exigida por Discord.js v14
+        if ('data' in command && 'execute' in command) {
+            client.commands.set(command.data.name, command);
+            commandsJSON.push(command.data.toJSON());
+        } else {
+            console.log(`[ADVERTENCIA] Al comando en ${filePath} le falta la propiedad "data" o "execute".`);
+        }
     }
-];
+} else {
+    console.log(`[ERROR] No se encontró la carpeta 'commands' en la ruta: ${commandsPath}`);
+}
 
-// Evento: Cuando el bot se enciende
+// Evento de inicialización: Cuando LuminaJS se conecta
 client.once('ready', async () => {
-    console.log(`¡LuminaJS lista en todas las dimensiones! 🌀 Conectada como ${client.user.tag}`);
+    console.log(`¡LuminaJS operando al 100%! 🌀 Conectada como ${client.user.tag}`);
 
-    // Registrar los comandos automáticamente al iniciar
     try {
         const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
-        console.log('Registrando comandos de barra (/) globales...');
+        console.log(`Sincronizando ${commandsJSON.length} comandos de barra con Discord...`);
 
+        // Refrescar todos los comandos en la aplicación global
         await rest.put(
             Routes.applicationCommands(process.env.CLIENT_ID),
-            { body: commands },
+            { body: commandsJSON },
         );
 
-        console.log('¡Comandos registrados exitosamente!');
+        console.log('¡Todos los comandos registrados globalmente de forma exitosa!');
     } catch (error) {
-        console.error('Error al registrar comandos:', error);
+        console.error('Error crítico al registrar comandos:', error);
     }
 });
 
-// Evento: Manejar los comandos de barra cuando alguien los usa
+// Evento: Manejar la ejecución de comandos (/yt, /fibonachii, etc.)
 client.on('interactionCreate', async interaction => {
     if (!interaction.isChatInputCommand()) return;
 
-    if (interaction.commandName === 'ping') {
-        await interaction.reply(`¡Pong! Latencia: ${client.ws.ping}ms. Lista para calcular física dimensional.`);
+    const command = client.commands.get(interaction.commandName);
+    
+    if (!command) {
+        console.error(`No se encontró ningún comando que coincida con ${interaction.commandName}.`);
+        return;
     }
 
-    if (interaction.commandName === 'info') {
-        await interaction.reply('Soy LuminaJS, un bot impulsado por IA. Puedes preguntarme sobre código, teoría de cuerdas, o cómo jugar Minecraft.');
+    try {
+        await command.execute(interaction);
+    } catch (error) {
+        console.error(`Error ejecutando el comando ${interaction.commandName}:`, error);
+        
+        // Responder al usuario si el comando falla para que no se quede cargando
+        if (interaction.replied || interaction.deferred) {
+            await interaction.followUp({ content: 'Hubo un error dimensional al ejecutar este comando.', ephemeral: true });
+        } else {
+            await interaction.reply({ content: 'Hubo un error dimensional al ejecutar este comando.', ephemeral: true });
+        }
     }
 });
 
-// Evento: Manejar los mensajes normales en el chat con la IA de Groq
+// Evento: Manejar mensajes de texto normales y responder con IA
 client.on('messageCreate', async (message) => {
-    // Ignorar mensajes de otros bots para evitar bucles infinitos
+    // Ignorar a otros bots para evitar bucles infinitos de respuestas
     if (message.author.bot) return;
 
     try {
-        // Mostrar que el bot está "escribiendo..."
+        // Mostrar el estado "Lumina está escribiendo..."
         await message.channel.sendTyping();
-
-        // Enviar el mensaje a la IA
+        
+        // Petición a la red neuronal de Groq
         const response = await groq.chat.completions.create({
             messages: [
                 { 
                     role: 'system', 
-                    content: 'Eres LuminaJS, una IA avanzada y amigable. Responde de manera clara y directa.' 
+                    content: 'Eres LuminaJS, una inteligencia artificial muy avanzada, analítica y amigable. Responde de forma clara y precisa.' 
                 },
                 { role: 'user', content: message.content }
             ],
             model: 'llama3-8b-8192',
         });
 
-        // Obtener la respuesta generada
-        const aiReply = response.choices[0]?.message?.content || "Hubo una fluctuación en la red y no pude generar una respuesta.";
+        const aiReply = response.choices[0]?.message?.content;
         
-        // Discord tiene un límite de 2000 caracteres por mensaje. Lo cortamos si es muy largo.
+        if (!aiReply) {
+            await message.reply("Mi procesador no arrojó una respuesta clara esta vez.");
+            return;
+        }
+
+        // Cortar el mensaje si supera el límite de 2000 caracteres de Discord
         if (aiReply.length > 2000) {
             await message.reply(aiReply.substring(0, 1997) + '...');
         } else {
@@ -93,10 +124,11 @@ client.on('messageCreate', async (message) => {
         }
 
     } catch (error) {
-        console.error("Error al conectar con Groq:", error);
-        message.reply("Mi núcleo falló al intentar procesar tu mensaje. Revisa los logs de Render.");
+        console.error("Error en la conexión con Groq:", error);
+        // Si no hay respuesta, no dejamos el chat en silencio
+        await message.reply("Se detectó una anomalía en mi conexión. Inténtalo de nuevo.");
     }
 });
 
-// Iniciar sesión en Discord
+// Autenticar e iniciar el bot
 client.login(process.env.TOKEN);
