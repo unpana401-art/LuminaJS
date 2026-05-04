@@ -1,74 +1,57 @@
-const { Client, GatewayIntentBits } = require('discord.js');
+const { Client, GatewayIntentBits, EmbedBuilder } = require('discord.js');
 const { Groq } = require('groq-sdk');
 const http = require('http');
 
-// 1. CONFIGURACIÓN DEL SERVIDOR PARA RENDER (Evita el Timeout)
+// 1. SERVIDOR PARA RENDER (Solución definitiva al timeout)
+// Esto responde al escaneo de puertos que viste en tu captura
 http.createServer((req, res) => {
-  res.write("LuminaJS está Live en la 5ta Dimensión");
+  res.write("LuminaJS: Sistema Operativo");
   res.end();
-}).listen(process.env.PORT || 3000); //
+}).listen(process.env.PORT || 3000);
 
-// 2. INICIALIZACIÓN DEL BOT Y LA IA
+// 2. CONFIGURACIÓN DE CLIENTE (¡Importante activar MessageContent!)
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
+    GatewayIntentBits.MessageContent // Sin esto, el bot no lee lo que escribes
   ]
 });
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY }); //
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 client.on('ready', () => {
-  console.log(`Logueado como ${client.user.tag}!`);
+  console.log(`LuminaJS activada como ${client.user.tag}`);
 });
 
-// 3. LÓGICA DE RESPUESTA AUTOMÁTICA
+// 3. LÓGICA DE RESPUESTA Y YOUTUBE
 client.on('messageCreate', async (message) => {
   if (message.author.bot) return;
 
   const contenido = message.content.toLowerCase();
 
-  // Trigger para Mecánica Cuántica o HTML/CSS
-  if (contenido.includes('cuantica') || contenido.includes('html') || contenido.includes('css')) {
-    
-    // Efecto de "Escribiendo..." para que sepan que la IA está procesando
-    message.channel.sendTyping();
+  // COMANDO DE YOUTUBE (Búsqueda rápida)
+  if (contenido.startsWith('!yt ')) {
+    const busqueda = message.content.slice(4).split(' ').join('+');
+    return message.reply(`📺 **Aquí tienes tu búsqueda en YouTube:**\nhttps://www.youtube.com/results?search_query=${busqueda}`);
+  }
 
+  // RESPUESTA DE IA (Cuántica y Código)
+  if (contenido.includes('cuantica') || contenido.includes('html') || contenido.includes('css')) {
+    await message.channel.sendTyping();
     try {
       const completion = await groq.chat.completions.create({
         messages: [
-          { 
-            role: "system", 
-            content: "Eres LuminaJS. Eres un experto en física cuántica y programación web. Responde de forma épica, técnica y breve." 
-          },
+          { role: "system", content: "Eres LuminaJS, experto en física y programación. Responde de forma técnica y épica." },
           { role: "user", content: message.content }
         ],
         model: "llama-3.1-8b-instant",
       });
-
-      const respuesta = completion.choices[0].message.content;
-      
-      // Si la respuesta es muy larga, la enviamos por partes
-      if (respuesta.length > 2000) {
-        const chunk = respuesta.substring(0, 2000);
-        await message.reply(chunk);
-      } else {
-        await message.reply(respuesta);
-      }
-
-    } catch (error) {
-      console.error("Error en la IA:", error);
-      message.reply("⚠️ Mi procesador dimensional se sobrecalentó. Intenta preguntar de nuevo.");
+      await message.reply(completion.choices[0].message.content);
+    } catch (e) {
+      await message.reply("⚠️ Error en el núcleo dimensional. Revisa tu API Key en Render.");
     }
-  }
-
-  // Broma de "Borrar Canal" (Fake Nuke)
-  if (contenido === '!nuke') {
-    const msg = await message.reply("⚠️ **INICIANDO PROTOCOLO DE ELIMINACIÓN...** 5%");
-    setTimeout(() => msg.edit("⚠️ **BORRANDO ARCHIVOS DEL SERVIDOR...** 45%"), 1500);
-    setTimeout(() => msg.edit("💥 **¡BOOM!** ... Es broma, Einstein. El canal está a salvo."), 3000);
   }
 });
 
-client.login(process.env.TOKEN); //
+client.login(process.env.TOKEN);
