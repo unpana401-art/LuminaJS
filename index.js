@@ -2,13 +2,13 @@ const { Client, GatewayIntentBits } = require('discord.js');
 const { Groq } = require('groq-sdk');
 const http = require('http');
 
-// 1. MANTENER VIVO EL PROCESO EN RENDER
+// 1. SERVIDOR PARA RENDER
 http.createServer((req, res) => {
-  res.write("LuminaJS: Operativa");
+  res.write("LuminaJS: Cerebro Activo");
   res.end();
 }).listen(process.env.PORT || 3000);
 
-// 2. CONFIGURACIÓN DEL CLIENTE
+// 2. CONFIGURACIÓN
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -19,45 +19,51 @@ const client = new Client({
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-client.on('ready', () => {
-  console.log(`✅ Sistema listo. Usuario: ${client.user.tag}`);
+client.once('ready', (c) => {
+  console.log(`✅ ¡LOGRADO! LuminaJS en línea como ${c.user.tag}`);
 });
 
-// 3. DETECTOR DE MENSAJES
+// 3. LÓGICA SIN FILTROS (Responderá a todo)
 client.on('messageCreate', async (message) => {
+  // Ver en consola lo que llega
+  console.log(`[RADAR] ${message.author.username} dice: ${message.content}`);
+
   if (message.author.bot) return;
 
-  const msg = message.content.toLowerCase();
-
-  // --- PRUEBA DE DIAGNÓSTICO ---
-  if (msg === '!ping') {
-    return message.reply('¡Pong! 🏓 El sistema de escucha está al 100%.');
+  // Comando rápido de prueba
+  if (message.content.toLowerCase() === '!ping') {
+    return message.reply('¡PONG! 🏓 Estoy lista.');
   }
 
-  // --- INTELIGENCIA ARTIFICIAL (CUÁNTICA Y WEB) ---
-  if (msg.includes('cuantica') || msg.includes('html') || msg.includes('css')) {
-    await message.channel.sendTyping();
-    try {
-      const completion = await groq.chat.completions.create({
-        messages: [
-          { role: "system", content: "Eres LuminaJS, experta en dimensiones 4D/5D y programación. Responde de forma técnica y breve." },
-          { role: "user", content: message.content }
-        ],
-        model: "llama-3.1-8b-instant",
-      });
+  // --- RESPUESTA DE IA PARA CUALQUIER MENSAJE ---
+  // Quitamos el "if" de cuantica/html para que siempre conteste
+  await message.channel.sendTyping();
+  
+  try {
+    const completion = await groq.chat.completions.create({
+      messages: [
+        { 
+          role: "system", 
+          content: "Eres LuminaJS, una IA épica experta en física y programación. Responde de forma breve y técnica." 
+        },
+        { role: "user", content: message.content }
+      ],
+      model: "llama-3.1-8b-instant",
+    });
 
-      let respuestaIA = completion.choices[0].message.content;
+    let respuestaIA = completion.choices[0].message.content;
 
-      // CORRECCIÓN AUTOMÁTICA DE LONGITUD (PARA QUE NO SE TRABE)
-      if (respuestaIA.length > 1950) {
-        respuestaIA = respuestaIA.substring(0, 1900) + "... (Cortado por límite de Discord)";
-      }
-
-      await message.reply(respuestaIA);
-    } catch (error) {
-      console.error("Error en Groq:", error);
-      await message.reply("⚠️ El núcleo de IA no respondió. Revisa la API Key.");
+    // Protección de 2000 caracteres
+    if (respuestaIA.length > 1950) {
+      respuestaIA = respuestaIA.substring(0, 1900) + "... (Cortado)";
     }
+
+    await message.reply(respuestaIA);
+
+  } catch (error) {
+    console.error("Error de Groq:", error);
+    // Si sale este error en el log, es que la API KEY está mal pegada en Render
+    await message.reply("⚠️ Mi núcleo de IA no responde. Revisa los logs en Render.");
   }
 });
 
