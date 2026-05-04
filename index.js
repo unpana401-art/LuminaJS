@@ -1,80 +1,74 @@
-const { Client, Collection, GatewayIntentBits } = require('discord.js');
+const { Client, GatewayIntentBits } = require('discord.js');
 const { Groq } = require('groq-sdk');
-const fs = require('node:fs');
-const path = require('node:path');
-const http = require('node:http'); // ESTO ES LO QUE ABRE EL PUERTO
+const http = require('http');
 
-// 1. Servidor Web para Render (SOLUCIÓN AL ERROR DE PUERTOS)
-// Este bloque debe ir al principio para que Render detecte el puerto rápido
+// 1. CONFIGURACIÓN DEL SERVIDOR PARA RENDER (Evita el Timeout)
 http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.write('LuminaJS está operando en la dimensión correcta.');
-    res.end();
-}).listen(process.env.PORT || 3000, () => {
-    console.log('Puerto detectado. Render debería ponerse en Live ahora.');
+  res.write("LuminaJS está Live en la 5ta Dimensión");
+  res.end();
+}).listen(process.env.PORT || 3000); //
+
+// 2. INICIALIZACIÓN DEL BOT Y LA IA
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent
+  ]
 });
 
-// 2. Configuración del Cliente Discord
-const client = new Client({ 
-    intents: [
-        GatewayIntentBits.Guilds, 
-        GatewayIntentBits.GuildMessages, 
-        GatewayIntentBits.MessageContent
-    ] 
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY }); //
+
+client.on('ready', () => {
+  console.log(`Logueado como ${client.user.tag}!`);
 });
 
-client.commands = new Collection();
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
-// 3. Cargar comandos (Mates, Roblox, etc.)
-const foldersPath = path.join(__dirname, 'commands');
-if (fs.existsSync(foldersPath)) {
-    const commandFolders = fs.readdirSync(foldersPath);
-    for (const folder of commandFolders) {
-        const commandsPath = path.join(foldersPath, folder);
-        if (fs.lstatSync(commandsPath).isDirectory()) {
-            const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-            for (const file of commandFiles) {
-                const filePath = path.join(commandsPath, file); 
-                const command = require(filePath);
-                if ('data' in command && 'execute' in command) {
-                    client.commands.set(command.data.name, command);
-                }
-            }
-        }
-    }
-}
-
-// 4. Lógica de la IA (Llama 3.1)
+// 3. LÓGICA DE RESPUESTA AUTOMÁTICA
 client.on('messageCreate', async (message) => {
-    if (message.author.bot) return;
-    if (message.mentions.has(client.user)) {
-        try {
-            await message.channel.sendTyping();
-            const completion = await groq.chat.completions.create({
-                messages: [
-                    { role: "system", content: "Eres LuminaJS, una IA experta en física y matemáticas." },
-                    { role: "user", content: message.content }
-                ],
-                model: "llama-3.1-8b-instant",
-            });
-            await message.reply(completion.choices[0].message.content);
-        } catch (error) {
-            console.error("Error en Groq:", error);
-        }
-    }
-});
+  if (message.author.bot) return;
 
-// 5. Lógica de Comandos Slash
-client.on('interactionCreate', async (interaction) => {
-    if (!interaction.isChatInputCommand()) return;
-    const command = client.commands.get(interaction.commandName);
-    if (!command) return;
+  const contenido = message.content.toLowerCase();
+
+  // Trigger para Mecánica Cuántica o HTML/CSS
+  if (contenido.includes('cuantica') || contenido.includes('html') || contenido.includes('css')) {
+    
+    // Efecto de "Escribiendo..." para que sepan que la IA está procesando
+    message.channel.sendTyping();
+
     try {
-        await command.execute(interaction);
+      const completion = await groq.chat.completions.create({
+        messages: [
+          { 
+            role: "system", 
+            content: "Eres LuminaJS. Eres un experto en física cuántica y programación web. Responde de forma épica, técnica y breve." 
+          },
+          { role: "user", content: message.content }
+        ],
+        model: "llama-3.1-8b-instant",
+      });
+
+      const respuesta = completion.choices[0].message.content;
+      
+      // Si la respuesta es muy larga, la enviamos por partes
+      if (respuesta.length > 2000) {
+        const chunk = respuesta.substring(0, 2000);
+        await message.reply(chunk);
+      } else {
+        await message.reply(respuesta);
+      }
+
     } catch (error) {
-        console.error(error);
+      console.error("Error en la IA:", error);
+      message.reply("⚠️ Mi procesador dimensional se sobrecalentó. Intenta preguntar de nuevo.");
     }
+  }
+
+  // Broma de "Borrar Canal" (Fake Nuke)
+  if (contenido === '!nuke') {
+    const msg = await message.reply("⚠️ **INICIANDO PROTOCOLO DE ELIMINACIÓN...** 5%");
+    setTimeout(() => msg.edit("⚠️ **BORRANDO ARCHIVOS DEL SERVIDOR...** 45%"), 1500);
+    setTimeout(() => msg.edit("💥 **¡BOOM!** ... Es broma, Einstein. El canal está a salvo."), 3000);
+  }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.login(process.env.TOKEN); //
