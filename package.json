@@ -1,27 +1,16 @@
 {
-  "name": "lumina-strategist-bot",
+  "name": "luminajs",
   "version": "1.0.0",
-  "description": "Unidad Tactica Lumina con IA y Herramientas",
+  "description": "Bot de IA avanzado con funciones de YouTube",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js"
   },
-  "keywords": [
-    "discord",
-    "bot",
-    "ia",
-    "lumina"
-  ],
-  "author": "Ingeniero Jeremie",
-  "license": "ISC",
   "dependencies": {
     "discord.js": "^14.14.1",
     "dotenv": "^16.4.1",
-    "groq-sdk": "^0.3.3"
-}
-  },
-  "engines": {
-    "node": ">=16.9.0"
+    "groq-sdk": "^0.3.3",
+    "ytsr": "^3.8.4",
+    "ytdl-core": "^4.11.5"
   }
 }
