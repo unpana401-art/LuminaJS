@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // 1. Configuración del Cliente
-// Usamos DISCORD_TOKEN y las llaves de tu captura de Render
 const client = new Client({ 
     intents: [
         GatewayIntentBits.Guilds, 
@@ -16,7 +15,7 @@ const client = new Client({
 client.commands = new Collection();
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// 2. Lógica corregida para cargar subcarpetas (Física, Mates, etc.)
+// 2. Carga de comandos por subcarpetas (física, mates, utilidad...)
 const foldersPath = path.join(__dirname, 'commands');
 const commandFolders = fs.readdirSync(foldersPath);
 
@@ -24,7 +23,6 @@ for (const folder of commandFolders) {
     const commandsPath = path.join(foldersPath, folder);
     const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
     for (const file of commandFiles) {
-        // CORRECCIÓN: Usamos la ruta completa para requerir el archivo
         const filePath = path.join(commandsPath, file); 
         const command = require(filePath);
         if ('data' in command && 'execute' in command) {
@@ -33,7 +31,7 @@ for (const folder of commandFolders) {
     }
 }
 
-// 3. Lógica de la IA (Groq) - Responderá cuando mencionen a Lumina
+// 3. Lógica de la IA con el modelo ACTUALIZADO
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
     if (message.mentions.has(client.user)) {
@@ -43,41 +41,37 @@ client.on('messageCreate', async (message) => {
                 messages: [
                     { 
                         role: "system", 
-                        content: "Eres LuminaJS, una IA experta en física y matemáticas. Responde de forma clara y científica." 
+                        content: "Eres LuminaJS, una IA experta en física y matemáticas." 
                     },
                     { role: "user", content: message.content }
                 ],
-                // CAMBIO REALIZADO: Se actualizó al modelo activo llama-3.1-8b-instant
+                // ESTA ES LA LÍNEA CLAVE QUE DEBE DECIR 3.1
                 model: "llama-3.1-8b-instant",
             });
             await message.reply(completion.choices[0].message.content);
         } catch (error) {
             console.error("Error en Groq:", error);
-            // Mensaje de ayuda si algo sale mal
-            await message.reply("Lo siento, tuve un problema al procesar tu duda científica.");
         }
     }
 });
 
-// 4. Lógica de Comandos Slash (YouTube y otros)
+// 4. Lógica de Comandos Slash
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isChatInputCommand()) return;
     const command = client.commands.get(interaction.commandName);
-    
     if (!command) return;
 
     try {
         await command.execute(interaction);
     } catch (error) {
-        console.error("Error al ejecutar comando:", error);
-        const errorMsg = { content: '¡Hubo un error al ejecutar este comando!', ephemeral: true };
+        console.error(error);
         if (interaction.replied || interaction.deferred) {
-            await interaction.followUp(errorMsg);
+            await interaction.followUp({ content: 'Error al ejecutar!', ephemeral: true });
         } else {
-            await interaction.reply(errorMsg);
+            await interaction.reply({ content: 'Error al ejecutar!', ephemeral: true });
         }
     }
 });
 
-// Usamos DISCORD_TOKEN que es el nombre que tienes en tu Environment de Render
+// Usamos el token de tu captura de Render
 client.login(process.env.DISCORD_TOKEN);
