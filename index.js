@@ -47,11 +47,14 @@ client.on('messageCreate', async (message) => {
                     },
                     { role: "user", content: message.content }
                 ],
-                model: "llama3-8b-8192",
+                // CAMBIO REALIZADO: Se actualizó al modelo activo llama-3.1-8b-instant
+                model: "llama-3.1-8b-instant",
             });
             await message.reply(completion.choices[0].message.content);
         } catch (error) {
             console.error("Error en Groq:", error);
+            // Mensaje de ayuda si algo sale mal
+            await message.reply("Lo siento, tuve un problema al procesar tu duda científica.");
         }
     }
 });
@@ -76,5 +79,5 @@ client.on('interactionCreate', async (interaction) => {
     }
 });
 
-// Usamos DISCORD_TOKEN que es el nombre que tienes en Render
+// Usamos DISCORD_TOKEN que es el nombre que tienes en tu Environment de Render
 client.login(process.env.DISCORD_TOKEN);
