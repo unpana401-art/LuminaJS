@@ -1,44 +1,64 @@
 const { Client, GatewayIntentBits } = require('discord.js');
+const { Groq } = require('groq-sdk');
 const http = require('http');
 
-// 1. Servidor mínimo para calmar a Render
+// 1. MANTENER VIVO EL PROCESO EN RENDER
 http.createServer((req, res) => {
-  res.writeHead(200);
-  res.end("LuminaJS - Modo Diagnostico Activo");
+  res.write("LuminaJS: Operativa");
+  res.end();
 }).listen(process.env.PORT || 3000);
 
-// 2. Cliente con los 3 Intents obligatorios
+// 2. CONFIGURACIÓN DEL CLIENTE
 const client = new Client({
   intents: [
-    GatewayIntentBits.Guilds,           // Para saber en qué servidores está
-    GatewayIntentBits.GuildMessages,    // Para detectar mensajes en los canales
-    GatewayIntentBits.MessageContent    // CRÍTICO: Para poder leer el texto del mensaje
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent
   ]
 });
 
-// 3. Aviso de encendido (Corregido el DeprecationWarning)
-client.once('ready', (c) => {
-  console.log(`✅ SISTEMA OPERATIVO LUMINAS EN LÍNEA: ${c.user.tag}`);
-  console.log(`⚠️ Esperando mensajes en los canales...`);
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
+client.on('ready', () => {
+  console.log(`✅ Sistema listo. Usuario: ${client.user.tag}`);
 });
 
-// 4. Lógica de lectura y respuesta
+// 3. DETECTOR DE MENSAJES
 client.on('messageCreate', async (message) => {
-  // ESTA LÍNEA ES LA CLAVE: Imprimirá en Render todo lo que el bot alcance a "escuchar"
-  console.log(`[RADAR] ${message.author.username} escribió: ${message.content}`);
-
-  // Ignorar otros bots (incluido él mismo)
   if (message.author.bot) return;
 
-  const texto = message.content.toLowerCase();
+  const msg = message.content.toLowerCase();
 
-  // Comando de prueba de vida
-  if (texto === '!ping') {
-    return message.reply('¡PONG! 🏓 Conexión exitosa, Einstein. Te leo fuerte y claro.');
+  // --- PRUEBA DE DIAGNÓSTICO ---
+  if (msg === '!ping') {
+    return message.reply('¡Pong! 🏓 El sistema de escucha está al 100%.');
+  }
+
+  // --- INTELIGENCIA ARTIFICIAL (CUÁNTICA Y WEB) ---
+  if (msg.includes('cuantica') || msg.includes('html') || msg.includes('css')) {
+    await message.channel.sendTyping();
+    try {
+      const completion = await groq.chat.completions.create({
+        messages: [
+          { role: "system", content: "Eres LuminaJS, experta en dimensiones 4D/5D y programación. Responde de forma técnica y breve." },
+          { role: "user", content: message.content }
+        ],
+        model: "llama-3.1-8b-instant",
+      });
+
+      let respuestaIA = completion.choices[0].message.content;
+
+      // CORRECCIÓN AUTOMÁTICA DE LONGITUD (PARA QUE NO SE TRABE)
+      if (respuestaIA.length > 1950) {
+        respuestaIA = respuestaIA.substring(0, 1900) + "... (Cortado por límite de Discord)";
+      }
+
+      await message.reply(respuestaIA);
+    } catch (error) {
+      console.error("Error en Groq:", error);
+      await message.reply("⚠️ El núcleo de IA no respondió. Revisa la API Key.");
+    }
   }
 });
 
-// 5. Conexión segura
-client.login(process.env.TOKEN).catch(err => {
-  console.error("❌ ERROR CRÍTICO AL INICIAR SESIÓN (Revisa tu TOKEN):", err);
-});
+client.login(process.env.TOKEN);
