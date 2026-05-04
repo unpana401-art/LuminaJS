@@ -1,42 +1,39 @@
 const { SlashCommandBuilder } = require('discord.js');
+const ytSearch = require('yt-search');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('📺 Busca el enlace directo de un video en YouTube.')
+        .setDescription('Busca un video en YouTube y comparte el enlace')
         .addStringOption(option => 
             option.setName('busqueda')
-                .setDescription('El título de lo que quieres buscar')
-                .setRequired(true)),
-                
-    async execute(interaction) {
-        // Activamos el escudo temporal para que Discord no cancele la interacción
-        await interaction.deferReply(); 
+                .setDescription('El título o tema del video que quieres buscar')
+                .setRequired(true)
+        ),
         
-        const q = interaction.options.getString('busqueda');
-        const apiKey = process.env.YOUTUBE_API_KEY;
+    async execute(interaction) {
+        // Pausa la respuesta para darle tiempo al bot de buscar sin que Discord marque error
+        await interaction.deferReply();
 
-        if (!apiKey) {
-            return interaction.editReply("❌ Falla en la matriz: Falta la API Key de YouTube.");
-        }
+        const query = interaction.options.getString('busqueda');
 
         try {
-            const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(q)}&key=${apiKey}`;
-            const response = await fetch(url);
-            const data = await response.json();
+            // Realiza la búsqueda en YouTube
+            const videoResult = await ytSearch(query);
             
-            if (data.items && data.items.length > 0) {
-                const videoId = data.items[0].id.videoId;
-                const title = data.items[0].snippet.title;
-                const cleanTitle = title.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
-                
-                await interaction.editReply(`📺 **${cleanTitle}**\nhttps://www.youtube.com/watch?v=${videoId}`);
+            // Toma el primer video de la lista de resultados
+            const video = (videoResult.videos.length > 1) ? videoResult.videos[0] : null;
+
+            if (video) {
+                // Envía el título y el enlace (Discord genera la vista previa automáticamente)
+                await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
             } else {
-                await interaction.editReply("❌ Nada encontrado en la matriz de YouTube.");
+                await interaction.editReply('No encontré ningún video con esa búsqueda. Intenta con otras palabras.');
             }
+            
         } catch (error) {
-            console.error("Error en API YT (Slash):", error);
-            await interaction.editReply("❌ Error de conexión con los servidores de Google.");
+            console.error('Error al buscar en YouTube:', error);
+            await interaction.editReply('Hubo un error interno al intentar buscar el video.');
         }
     },
 };
