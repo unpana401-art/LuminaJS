@@ -4,11 +4,10 @@ const http = require('http');
 
 // 1. SERVIDOR PARA RENDER
 http.createServer((req, res) => {
-  res.write("LuminaJS: Cerebro Activo");
+  res.write("LuminaJS: Modo Selectivo Activo");
   res.end();
 }).listen(process.env.PORT || 3000);
 
-// 2. CONFIGURACIÓN
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -20,50 +19,50 @@ const client = new Client({
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 client.once('ready', (c) => {
-  console.log(`✅ ¡LOGRADO! LuminaJS en línea como ${c.user.tag}`);
+  console.log(`✅ LuminaJS lista. Solo respondera si la mencionan o responden a su mensaje.`);
 });
 
-// 3. LÓGICA SIN FILTROS (Responderá a todo)
 client.on('messageCreate', async (message) => {
-  // Ver en consola lo que llega
-  console.log(`[RADAR] ${message.author.username} dice: ${message.content}`);
-
   if (message.author.bot) return;
 
-  // Comando rápido de prueba
-  if (message.content.toLowerCase() === '!ping') {
-    return message.reply('¡PONG! 🏓 Estoy lista.');
-  }
-
-  // --- RESPUESTA DE IA PARA CUALQUIER MENSAJE ---
-  // Quitamos el "if" de cuantica/html para que siempre conteste
-  await message.channel.sendTyping();
+  // --- LÓGICA DE DETECCIÓN ---
+  // 1. ¿Mencionaron al bot?
+  const fueMencionado = message.mentions.has(client.user.id);
   
-  try {
-    const completion = await groq.chat.completions.create({
-      messages: [
-        { 
-          role: "system", 
-          content: "Eres LuminaJS, una IA épica experta en física y programación. Responde de forma breve y técnica." 
-        },
-        { role: "user", content: message.content }
-      ],
-      model: "llama-3.1-8b-instant",
-    });
+  // 2. ¿Es una respuesta a un mensaje del bot?
+  const esRespuestaABot = message.reference && 
+                           (await message.channel.messages.fetch(message.reference.messageId)).author.id === client.user.id;
 
-    let respuestaIA = completion.choices[0].message.content;
+  // Solo actuamos si se cumple alguna de las dos
+  if (fueMencionado || esRespuestaABot) {
+    console.log(`[RADAR] ${message.author.username} contacto a Lumina.`);
+    
+    await message.channel.sendTyping();
+    
+    try {
+      const completion = await groq.chat.completions.create({
+        messages: [
+          { 
+            role: "system", 
+            content: "Eres LuminaJS. Responde de forma breve, técnica y con un toque de superioridad intelectual (estilo Einstein)." 
+          },
+          { role: "user", content: message.content }
+        ],
+        model: "llama-3.1-8b-instant",
+      });
 
-    // Protección de 2000 caracteres
-    if (respuestaIA.length > 1950) {
-      respuestaIA = respuestaIA.substring(0, 1900) + "... (Cortado)";
+      let respuestaIA = completion.choices[0].message.content;
+
+      if (respuestaIA.length > 1950) {
+        respuestaIA = respuestaIA.substring(0, 1900) + "...";
+      }
+
+      await message.reply(respuestaIA);
+
+    } catch (error) {
+      console.error("Error de Groq:", error);
+      await message.reply("⚠️ Mi núcleo de IA está procesando demasiadas dimensiones. Intenta de nuevo.");
     }
-
-    await message.reply(respuestaIA);
-
-  } catch (error) {
-    console.error("Error de Groq:", error);
-    // Si sale este error en el log, es que la API KEY está mal pegada en Render
-    await message.reply("⚠️ Mi núcleo de IA no responde. Revisa los logs en Render.");
   }
 });
 
