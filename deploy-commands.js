@@ -1,45 +1,52 @@
 const { REST, Routes } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
-require('dotenv').config(); // Para leer tu .env si lo corres localmente
+// Asegúrate de requerir tus variables de entorno o archivo de configuración aquí
+// Ejemplo si usas dotenv: require('dotenv').config();
+// Ejemplo si usas config.json: const { clientId, guildId, token } = require('./config.json');
 
 const commands = [];
-// Buscamos la carpeta 'commands'
 const foldersPath = path.join(__dirname, 'commands');
+
+// 1. Lee todas las carpetas dentro de 'commands'
 const commandFolders = fs.readdirSync(foldersPath);
 
-// Este radar escanea todas las carpetas y archivos .js buscando comandos
 for (const folder of commandFolders) {
     const commandsPath = path.join(foldersPath, folder);
+    
+    // 2. Lee los archivos .js dentro de cada carpeta
     const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+    
     for (const file of commandFiles) {
         const filePath = path.join(commandsPath, file);
         const command = require(filePath);
-        // Si el archivo tiene la estructura correcta, lo empaquetamos
+        
+        // 3. Verifica que el comando tenga la estructura correcta de Discord.js
         if ('data' in command && 'execute' in command) {
             commands.push(command.data.toJSON());
         } else {
-            console.log(`[⚠️ ADVERTENCIA] El comando en ${filePath} está incompleto. Le falta 'data' o 'execute'.`);
+            console.log(`[AVISO] Al comando en ${filePath} le falta la propiedad "data" o "execute".`);
         }
     }
 }
 
-// Preparamos la conexión segura con Discord usando tu Token
-const rest = new REST().setToken(process.env.DISCORD_TOKEN);
+// Configura la instancia de REST (Asegúrate de poner tu token correctamente aquí)
+const rest = new REST({ version: '10' }).setToken(process.env.TOKEN || 'TU_TOKEN_AQUI');
 
-// Ejecutamos el envío a la Matrix de Discord
+// Función asíncrona para registrar los comandos en Discord
 (async () => {
     try {
-        console.log(`🚀 Iniciando sincronización de ${commands.length} Slash Commands (/).`);
+        console.log(`Iniciando el registro de ${commands.length} comandos (incluyendo los de física y mates)...`);
 
-        // Enviamos los comandos a la API de Discord (CLIENT_ID es la ID de tu bot)
+        // Usa applicationGuildCommands(clientId, guildId) si estás probando en un solo servidor
+        // Usa applicationCommands(clientId) si quieres que los comandos sean globales
         const data = await rest.put(
-            Routes.applicationCommands(process.env.CLIENT_ID),
+            Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), 
             { body: commands },
         );
 
-        console.log(`✅ ¡Éxito! ${data.length} comandos sincronizados globalmente.`);
+        console.log(`¡Éxito! Se cargaron correctamente ${data.length} comandos.`);
     } catch (error) {
-        console.error('❌ Error de sincronización:', error);
+        console.error('Hubo un error al registrar los comandos:', error);
     }
 })();
