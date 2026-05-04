@@ -106,7 +106,7 @@ client.on('messageCreate', async (message) => {
                 },
                 { role: 'user', content: message.content }
             ],
-            model: 'llama3-8b-8192',
+            model: 'llama-3.1-8b-instant',
         });
 
         const aiReply = response.choices[0]?.message?.content;
