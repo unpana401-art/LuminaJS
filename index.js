@@ -21,41 +21,41 @@ const client = new Client({
 const memoriaChat = new Map();
 const puntosUsuarios = new Map();
 
-// --- CARGA DINÁMICA DE COMANDOS CON ALERTAS ---
+// --- CARGA DINÁMICA DE COMANDOS (VERSION PARA SUB-CARPETAS) ---
 client.commands = new Collection();
 const commandsJSON = [];
 const commandsPath = path.join(__dirname, 'commands');
 
-console.log('Iniciando carga de comandos...');
+function leerComandos(directorio) {
+    const files = fs.readdirSync(directorio);
 
-if (fs.existsSync(commandsPath)) {
-    try {
-        const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-        
-        if (commandFiles.length === 0) {
-            console.log('⚠️ ALERTA: La carpeta "commands" existe, pero está vacía o no tiene archivos .js');
-        }
+    for (const file of files) {
+        const filePath = path.join(directorio, file);
+        const stat = fs.statSync(filePath);
 
-        for (const file of commandFiles) {
-            const filePath = path.join(commandsPath, file);
+        if (stat.isDirectory()) {
+            // Si es una carpeta, entrar en ella
+            leerComandos(filePath);
+        } else if (file.endsWith('.js')) {
+            // Si es un archivo .js, cargarlo
             try {
                 const command = require(filePath);
                 if ('data' in command && 'execute' in command) {
                     client.commands.set(command.data.name, command);
                     commandsJSON.push(command.data.toJSON());
-                    console.log(`✅ Comando cargado exitosamente: /${command.data.name}`);
-                } else {
-                    console.log(`❌ ERROR DE FORMATO: El archivo ${file} no tiene 'data' o 'execute'.`);
+                    console.log(`✅ Comando cargado: /${command.data.name} (en ${file})`);
                 }
             } catch (error) {
-                console.error(`🚨 FALLA CRÍTICA al cargar el archivo ${file}:`, error);
+                console.error(`🚨 Error al cargar ${file}:`, error);
             }
         }
-    } catch (error) {
-        console.error('🚨 ERROR al leer la carpeta de comandos:', error);
     }
+}
+
+if (fs.existsSync(commandsPath)) {
+    leerComandos(commandsPath);
 } else {
-    console.log("❌ ERROR GRAVE: No se encontró la carpeta 'commands'. Asegúrate de que el nombre sea exacto.");
+    console.log("❌ No se encontró la carpeta 'commands'.");
 }
 
 // --- EVENTO: BOT LISTO Y SINCRONIZACIÓN ---
