@@ -2,66 +2,50 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType 
 const ytSearch = require('yt-search');
 const Groq = require('groq-sdk');
 
-// Inicialización con precaución
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || '' });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca en YouTube con Diagnóstico de Seguridad')
-        .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
+        .setDescription('Busca videos de YouTube con filtro de IA')
+        .setIntegrationTypes([ApplicationIntegrationType.UserInstall, ApplicationIntegrationType.GuildInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
             option.setName('busqueda')
                 .setDescription('¿Qué quieres buscar?')
                 .setRequired(true)),
     async execute(interaction) {
-        const rawQuery = interaction.options.getString('busqueda');
-        
-        // 🛡️ FILTRO DE TEXTO (Nivel 1)
-        const cleanQuery = rawQuery.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const listaNegra = ['semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'rule34', 'r34', 'nude', 'sexo'];
-
-        if (listaNegra.some(palabra => cleanQuery.includes(palabra))) {
-            return interaction.reply({ content: '❌ **Seguridad:** Término bloqueado.', ephemeral: true });
-        }
-
+        // 🛡️ ESTO ES VITAL: Le dice a Discord "estoy trabajando, espérame"
         await interaction.deferReply(); 
 
+        const query = interaction.options.getString('busqueda');
+        
         try {
-            const r = await ytSearch({ query: rawQuery, hl: 'es', gl: 'MX' });
-            const video = r.videos[0]; 
+            const r = await ytSearch(query);
+            const video = r.videos[0];
 
-            if (!video) return interaction.editReply('❌ No encontré ningún video.');
+            if (!video) return interaction.editReply('❌ No encontré ningún video con esa búsqueda.');
 
-            // 👁️ ESCÁNER DE IA
-            let decisionIA = 'SEGURO';
+            const completion = await groq.chat.completions.create({
+                messages: [
+                    { role: 'system', content: 'Eres un filtro de seguridad. Responde SOLO con la palabra "SEGURO" o "PELIGROSO".' },
+                    { role: 'user', content: `Analiza este título de video: "${video.title}". ¿Es contenido +18 o peligroso?` }
+                ],
+                model: 'llama-3.3-70b-versatile', // MODELO ACTUALIZADO
+                temperature: 0.1,
+            });
 
-            if (!process.env.GROQ_API_KEY) {
-                // Si falta la llave, usamos un filtro manual básico por ahora
-                console.warn("⚠️ Falta GROQ_API_KEY en las variables de entorno.");
-                if (video.title.toLowerCase().includes('18+') || video.title.toLowerCase().includes('sex')) decisionIA = 'PELIGROSO';
-            } else {
-                const completion = await groq.chat.completions.create({
-                    messages: [{ 
-                        role: 'user', 
-                        content: `Analiza este video: "${video.title}" del canal "${video.author.name}". ¿Es SEGURO o PELIGROSO? Responde solo una palabra.` 
-                    }],
-                    model: 'llama3-8b-8192',
-                });
-                decisionIA = completion.choices[0].message.content.trim().toUpperCase();
+            const decision = completion.choices[0].message.content;
+
+            if (decision.includes('PELIGROSO')) {
+                return interaction.editReply('🚫 **Lumina Security:** El video detectado no cumple con las normas de seguridad.');
             }
 
-            if (decisionIA.includes('PELIGROSO')) {
-                return interaction.editReply('❌ **Seguridad Lumina:** Contenido no apto.');
-            }
-
-            await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
+            await interaction.editReply(`🎥 **${video.title}**\n${video.url}\n\n*Publicado por: ${video.author.name}*`);
 
         } catch (error) {
-            console.error('ERROR DETECTADO:', error);
-            // Esto te dirá el error real en el chat para que me lo pases
-            await interaction.editReply(`⚠️ **Error Técnico:** \`${error.message}\`. Revisa los logs de Render.`);
+            console.error(error);
+            await interaction.editReply('⚠️ Hubo un error al procesar la búsqueda o conectar con la IA.');
         }
     },
 };
