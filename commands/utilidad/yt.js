@@ -1,27 +1,32 @@
-const { SlashCommandBuilder, ContextMenuCommandType, ApplicationIntegrationType, InteractionContextType } = require('discord.js');
+const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType } = require('discord.js');
 const ytSearch = require('yt-search');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca un video en YouTube rápidamente')
-        // ESTO ES LO IMPORTANTE PARA QUE FUNCIONE EN TODOS LADOS:
-        .setIntegrationTypes([
-            ApplicationIntegrationType.GuildInstall, // Se puede instalar en servidores
-            ApplicationIntegrationType.UserInstall  // ¡Se puede instalar en tu usuario!
-        ])
-        .setContexts([
-            InteractionContextType.Guild,           // Funciona en servidores
-            InteractionContextType.BotDM,           // Funciona en el DM del bot
-            InteractionContextType.PrivateChannel  // Funciona en grupos y DMs privados
-        ])
+        .setDescription('Busca un video en YouTube (Con filtro de seguridad)')
+        .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
+        .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
             option.setName('busqueda')
                 .setDescription('Lo que quieres buscar')
                 .setRequired(true)),
     async execute(interaction) {
-        const query = interaction.options.getString('busqueda');
+        const query = interaction.options.getString('busqueda').toLowerCase();
         
+        // 🚫 LISTA NEGRA: Agrega aquí todas las palabras que quieras bloquear
+        const palabrasProhibidas = ['pene', 'porno', 'xxx', 'sexo', 'nude', 'hentai'];
+
+        // Revisamos si la búsqueda tiene alguna palabra mala
+        const esGrosero = palabrasProhibidas.some(palabra => query.includes(palabra));
+
+        if (esGrosero) {
+            return interaction.reply({ 
+                content: '❌ **Error de Seguridad:** Tu búsqueda contiene palabras no permitidas. ¡Pórtate bien! 🤨', 
+                ephemeral: true 
+            });
+        }
+
         await interaction.deferReply(); 
 
         try {
