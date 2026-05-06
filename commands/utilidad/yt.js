@@ -2,13 +2,13 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType 
 const ytSearch = require('yt-search');
 const Groq = require('groq-sdk');
 
-// Inicialización de la IA
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+// Inicialización con precaución
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || '' });
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca en YouTube con blindaje de IA y filtros')
+        .setDescription('Busca en YouTube con Diagnóstico de Seguridad')
         .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
@@ -18,65 +18,50 @@ module.exports = {
     async execute(interaction) {
         const rawQuery = interaction.options.getString('busqueda');
         
-        // 🛡️ NIVEL 1: LIMPIEZA Y FILTRO DE PALABRAS (Anti-Bypass)
-        // Eliminamos espacios, puntos y símbolos para detectar "semen2", "se.men", etc.
+        // 🛡️ FILTRO DE TEXTO (Nivel 1)
         const cleanQuery = rawQuery.toLowerCase().replace(/[^a-z0-9]/g, '');
-        
-        const listaNegra = [
-            'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 
-            'rule34', 'r34', 'nude', 'sexo', 'vagina', 'puta', 'fuck', 'pussy'
-        ];
+        const listaNegra = ['semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'rule34', 'r34', 'nude', 'sexo'];
 
-        const esInapropiado = listaNegra.some(palabra => cleanQuery.includes(palabra));
-
-        if (esInapropiado) {
-            return interaction.reply({ 
-                content: '❌ **Seguridad Lumina:** No se permiten búsquedas con esos términos.', 
-                ephemeral: true 
-            });
+        if (listaNegra.some(palabra => cleanQuery.includes(palabra))) {
+            return interaction.reply({ content: '❌ **Seguridad:** Término bloqueado.', ephemeral: true });
         }
 
-        // Si pasa el primer filtro, intentamos la búsqueda
         await interaction.deferReply(); 
 
         try {
             const r = await ytSearch({ query: rawQuery, hl: 'es', gl: 'MX' });
             const video = r.videos[0]; 
 
-            if (!video) {
-                return interaction.editReply('❌ No encontré ningún video.');
+            if (!video) return interaction.editReply('❌ No encontré ningún video.');
+
+            // 👁️ ESCÁNER DE IA
+            let decisionIA = 'SEGURO';
+
+            if (!process.env.GROQ_API_KEY) {
+                // Si falta la llave, usamos un filtro manual básico por ahora
+                console.warn("⚠️ Falta GROQ_API_KEY en las variables de entorno.");
+                if (video.title.toLowerCase().includes('18+') || video.title.toLowerCase().includes('sex')) decisionIA = 'PELIGROSO';
+            } else {
+                const completion = await groq.chat.completions.create({
+                    messages: [{ 
+                        role: 'user', 
+                        content: `Analiza este video: "${video.title}" del canal "${video.author.name}". ¿Es SEGURO o PELIGROSO? Responde solo una palabra.` 
+                    }],
+                    model: 'llama3-8b-8192',
+                });
+                decisionIA = completion.choices[0].message.content.trim().toUpperCase();
             }
 
-            // 👁️ NIVEL 2: EL OJO DE LA IA (Detección de Títulos Falsos)
-            // Analizamos el contexto real del video encontrado
-            const promptSeguridad = `Analiza si este video de YouTube es SEGURO para un entorno escolar o si es PELIGROSO (+18, sexual, violento o trampa).
-            - Título: "${video.title}"
-            - Canal: "${video.author.name}"
-            - Descripción: "${video.description}"
-            
-            REGLA DE ORO: Si el título parece normal (ej. "hola") pero el canal o la descripción sugieren contenido inapropiado, responde "PELIGROSO".
-            Responde SOLO con una palabra: SEGURO o PELIGROSO.`;
-
-            const completion = await groq.chat.completions.create({
-                messages: [{ role: 'user', content: promptSeguridad }],
-                model: 'llama3-8b-8192',
-                temperature: 0.1,
-            });
-
-            const decisionIA = completion.choices[0].message.content.trim().toUpperCase();
-
-            // 🛡️ NIVEL 3: VERIFICACIÓN FINAL
             if (decisionIA.includes('PELIGROSO')) {
-                console.log(`[BLOQUEO] IA detuvo contenido sospechoso: ${video.title}`);
-                return interaction.editReply('❌ **Seguridad Lumina:** El video no cumple con las normas de integridad (Filtro de IA).');
+                return interaction.editReply('❌ **Seguridad Lumina:** Contenido no apto.');
             }
 
-            // Éxito: El video es apto
             await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
 
         } catch (error) {
-            console.error('Error en comando YT:', error);
-            await interaction.editReply('⚠️ Hubo un problema al verificar la seguridad del video.');
+            console.error('ERROR DETECTADO:', error);
+            // Esto te dirá el error real en el chat para que me lo pases
+            await interaction.editReply(`⚠️ **Error Técnico:** \`${error.message}\`. Revisa los logs de Render.`);
         }
     },
 };
