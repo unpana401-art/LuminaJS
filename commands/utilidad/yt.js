@@ -2,13 +2,13 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType 
 const ytSearch = require('yt-search');
 const Groq = require('groq-sdk');
 
-// Inicializamos Groq (Asegúrate de tener la variable GROQ_API_KEY en Render)
+// Inicialización de la IA
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca en YouTube con Seguridad Total (IA + Filtro)')
+        .setDescription('Busca en YouTube con blindaje de IA y filtros')
         .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
@@ -16,73 +16,67 @@ module.exports = {
                 .setDescription('¿Qué quieres buscar?')
                 .setRequired(true)),
     async execute(interaction) {
-        const query = interaction.options.getString('busqueda').toLowerCase().trim();
+        const rawQuery = interaction.options.getString('busqueda');
         
-        // 🛡️ NIVEL 1: Filtro de Palabras Inmediato (Español/Inglés)
-        const patronesProhibidos = [
-            /hentai/i, /porno/i, /sexo/i, /pene/i, /xxx/i, /nude/i, /rule\s*34/i, /r34/i, 
-            /sperm/i, /dick/i, /porn/i, /sex\b/i, /fuck/i, /pussy/i, /vagina/i, /ereccion/i,
-            /semen/i, /paj/i, /reproductor/i, /testic/i, /cp\b/i, /gore/i
+        // 🛡️ NIVEL 1: LIMPIEZA Y FILTRO DE PALABRAS (Anti-Bypass)
+        // Eliminamos espacios, puntos y símbolos para detectar "semen2", "se.men", etc.
+        const cleanQuery = rawQuery.toLowerCase().replace(/[^a-z0-9]/g, '');
+        
+        const listaNegra = [
+            'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 
+            'rule34', 'r34', 'nude', 'sexo', 'vagina', 'puta', 'fuck', 'pussy'
         ];
 
-        const esGrosero = patronesProhibidos.some(patron => patron.test(query));
+        const esInapropiado = listaNegra.some(palabra => cleanQuery.includes(palabra));
 
-        if (esGrosero) {
+        if (esInapropiado) {
             return interaction.reply({ 
-                content: '❌ **Seguridad Lumina:** Búsqueda bloqueada por contenido inapropiado.', 
+                content: '❌ **Seguridad Lumina:** No se permiten búsquedas con esos términos.', 
                 ephemeral: true 
             });
         }
 
-        // Si el texto es "limpio", pasamos al siguiente nivel
+        // Si pasa el primer filtro, intentamos la búsqueda
         await interaction.deferReply(); 
 
         try {
-            // Buscamos el video en YouTube
-            const r = await ytSearch({ query: query, hl: 'es', gl: 'MX' });
+            const r = await ytSearch({ query: rawQuery, hl: 'es', gl: 'MX' });
             const video = r.videos[0]; 
 
             if (!video) {
-                return interaction.editReply('❌ No encontré ningún video con esa búsqueda.');
+                return interaction.editReply('❌ No encontré ningún video.');
             }
 
-            // 👁️ NIVEL 2: El "Ojo de la IA" (Analiza el video real)
-            // Aquí la IA detecta si el video es una trampa (título "hola" pero contenido malo)
-            const promptIA = `Actúa como un moderador de contenido estricto. 
-            Analiza si este video es APTO para todo público o debe ser BLOQUEADO.
-            
-            DATOS DEL VIDEO:
+            // 👁️ NIVEL 2: EL OJO DE LA IA (Detección de Títulos Falsos)
+            // Analizamos el contexto real del video encontrado
+            const promptSeguridad = `Analiza si este video de YouTube es SEGURO para un entorno escolar o si es PELIGROSO (+18, sexual, violento o trampa).
             - Título: "${video.title}"
             - Canal: "${video.author.name}"
             - Descripción: "${video.description}"
             
-            REGLAS DE BLOQUEO:
-            1. Bloquea si hay contenido sexual, violento o grosero.
-            2. Bloquea si el título parece inocente (ej. "hola", "punto") pero la descripción o el canal sugieren contenido para adultos.
-            3. Bloquea si el nombre del canal es sospechoso.
-            
-            Responde SOLO con una palabra: "SEGURO" o "BLOQUEAR".`;
+            REGLA DE ORO: Si el título parece normal (ej. "hola") pero el canal o la descripción sugieren contenido inapropiado, responde "PELIGROSO".
+            Responde SOLO con una palabra: SEGURO o PELIGROSO.`;
 
             const completion = await groq.chat.completions.create({
-                messages: [{ role: 'user', content: promptIA }],
+                messages: [{ role: 'user', content: promptSeguridad }],
                 model: 'llama3-8b-8192',
-                temperature: 0.1, // Baja temperatura para que sea más preciso
+                temperature: 0.1,
             });
 
-            const decision = completion.choices[0].message.content.trim().toUpperCase();
+            const decisionIA = completion.choices[0].message.content.trim().toUpperCase();
 
-            // 🛡️ NIVEL 3: Verificación Final
-            if (decision.includes('BLOQUEAR')) {
-                console.log(`[BLOQUEO IA] Se detuvo un video sospechoso: ${video.title}`);
-                return interaction.editReply('❌ **Seguridad Lumina:** El video encontrado no pasó los filtros de integridad y seguridad de la IA.');
+            // 🛡️ NIVEL 3: VERIFICACIÓN FINAL
+            if (decisionIA.includes('PELIGROSO')) {
+                console.log(`[BLOQUEO] IA detuvo contenido sospechoso: ${video.title}`);
+                return interaction.editReply('❌ **Seguridad Lumina:** El video no cumple con las normas de integridad (Filtro de IA).');
             }
 
-            // Si todo está bien, enviamos el video
+            // Éxito: El video es apto
             await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
 
         } catch (error) {
-            console.error('Error en el comando yt:', error);
-            await interaction.editReply('⚠️ Hubo un problema al procesar la seguridad del video.');
+            console.error('Error en comando YT:', error);
+            await interaction.editReply('⚠️ Hubo un problema al verificar la seguridad del video.');
         }
     },
 };
