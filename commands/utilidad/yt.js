@@ -1,39 +1,34 @@
 const { SlashCommandBuilder } = require('discord.js');
-const ytSearch = require('yt-search');
+const ytSearch = require('yt-search'); // Asegúrate de que el package.json está arreglado
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca un video en YouTube y comparte el enlace')
-        .addStringOption(option => 
+        .setDescription('Busca un video en YouTube rápidamente')
+        .addStringOption(option =>
             option.setName('busqueda')
-                .setDescription('El título o tema del video que quieres buscar')
-                .setRequired(true)
-        ),
-        
+                .setDescription('Lo que quieres buscar')
+                .setRequired(true)),
     async execute(interaction) {
-        // Pausa la respuesta para darle tiempo al bot de buscar sin que Discord marque error
-        await interaction.deferReply();
-
         const query = interaction.options.getString('busqueda');
+        
+        // Esto le da más tiempo al bot y evita el error 404/10008
+        await interaction.deferReply(); 
 
         try {
-            // Realiza la búsqueda en YouTube
-            const videoResult = await ytSearch(query);
-            
-            // Toma el primer video de la lista de resultados
-            const video = (videoResult.videos.length > 1) ? videoResult.videos[0] : null;
+            // Buscamos el video
+            const r = await ytSearch(query);
+            const video = r.videos[0]; // Tomamos el primer resultado
 
             if (video) {
-                // Envía el título y el enlace (Discord genera la vista previa automáticamente)
+                // Actualizamos la respuesta con el video
                 await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
             } else {
-                await interaction.editReply('No encontré ningún video con esa búsqueda. Intenta con otras palabras.');
+                await interaction.editReply('❌ No encontré ningún video con esa búsqueda.');
             }
-            
         } catch (error) {
-            console.error('Error al buscar en YouTube:', error);
-            await interaction.editReply('Hubo un error interno al intentar buscar el video.');
+            console.error('Error buscando en YouTube:', error);
+            await interaction.editReply('⚠️ Hubo un error al buscar el video. ¿Está instalada la librería yt-search?');
         }
     },
 };
