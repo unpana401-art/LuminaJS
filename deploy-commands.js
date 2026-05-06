@@ -1,38 +1,85 @@
-const { REST, Routes } = require('discord.js');
-const fs = require('node:fs');
-const path = require('node:path');
+const { Client, GatewayIntentBits, Partials } = require('discord.js');
+const Groq = require('groq-sdk');
+const http = require('http'); // 🔌 LA MAGIA PARA ENGAÑAR A RENDER
+require('dotenv').config();
 
-const commands = [];
-const foldersPath = path.join(__dirname, 'commands');
-const commandFolders = fs.readdirSync(foldersPath);
+// ==========================================
+// 1. SERVIDOR FANTASMA (EVITA EL ERROR DE RENDER)
+// ==========================================
+const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('LuminaJS esta vivo y respirando!\n');
+});
 
-for (const folder of commandFolders) {
-    const commandsPath = path.join(foldersPath, folder);
-    const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-    
-    for (const file of commandFiles) {
-        const filePath = path.join(commandsPath, file);
-        const command = require(filePath);
-        if ('data' in command && 'execute' in command) {
-            commands.push(command.data.toJSON());
-        }
+// Render asigna un puerto automáticamente en process.env.PORT
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+    console.log(`🌐 Servidor web fantasma activado en el puerto ${PORT}`);
+});
+
+// ==========================================
+// 2. CONFIGURACIÓN DEL BOT Y LA IA
+// ==========================================
+const client = new Client({
+    intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.DirectMessages
+    ],
+    partials: [Partials.Channel]
+});
+
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
+client.once('ready', () => {
+    console.log(`✅ LuminaJS está en línea como ${client.user.tag}`);
+});
+
+// ==========================================
+// 3. RESPUESTA A MENCIONES CON SEGURIDAD
+// ==========================================
+client.on('messageCreate', async (message) => {
+    if (message.author.bot || !message.mentions.has(client.user)) return;
+
+    const contenido = message.content.replace(/<@!?\d+>/g, '').trim();
+    if (!contenido) return message.reply("¿En qué puedo ayudarte hoy? 🤖");
+
+    // Filtro de Seguridad Reforzado
+    const cleanQuery = contenido.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const listaNegra = ['semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo'];
+
+    if (listaNegra.some(palabra => cleanQuery.includes(palabra))) {
+        return message.reply("❌ **Seguridad Lumina:** Mis protocolos no me permiten procesar eso.");
     }
-}
 
-// Corregido para usar DISCORD_TOKEN como se ve en tu imagen de Render
-const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-
-(async () => {
     try {
-        // En tu imagen de Render falta la variable GUILD_ID. 
-        // He cambiado esto a applicationCommands para que sea GLOBAL y no necesites el ID del servidor.
-        await rest.put(
-            Routes.applicationCommands(process.env.CLIENT_ID),
-            { body: commands },
-        );
+        await message.channel.sendTyping();
 
-        console.log('¡Listo! Comandos registrados globalmente.');
+        const completion = await groq.chat.completions.create({
+            messages: [
+                { 
+                    role: 'system', 
+                    content: 'Eres LuminaJS, una IA auténtica, inteligente y con un toque de ingenio. Eres experta en programación (Node.js), física y matemáticas. Responde de forma clara, amigable y directa.' 
+                },
+                { role: 'user', content: contenido }
+            ],
+            model: 'llama-3.3-70b-versatile', 
+            temperature: 0.7,
+        });
+
+        const respuesta = completion.choices[0].message.content;
+
+        if (respuesta.length > 2000) {
+            return message.reply(respuesta.substring(0, 1990) + "...");
+        }
+
+        await message.reply(respuesta);
+
     } catch (error) {
-        console.error(error);
+        console.error('Error en la IA:', error);
+        message.reply("⚠️ Mi procesador tuvo un problema de conexión con la red neuronal. ¡Intenta de nuevo!");
     }
-})();
+});
+
+client.login(process.env.DISCORD_TOKEN);
