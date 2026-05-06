@@ -4,7 +4,7 @@ const ytSearch = require('yt-search');
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca en YouTube (Filtro de seguridad avanzado)')
+        .setDescription('Busca en YouTube (Filtro Global de Seguridad)')
         .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
@@ -12,40 +12,30 @@ module.exports = {
                 .setDescription('Lo que quieres buscar')
                 .setRequired(true)),
     async execute(interaction) {
-        // Pasamos todo a minúsculas y quitamos espacios extra para que el filtro sea más duro
         const query = interaction.options.getString('busqueda').toLowerCase().trim();
         
-        // 🛡️ LISTA NEGRA DE PATRONES (RegEx)
-        // Bloquea variaciones como "hentaiii", "rule 34", "por-no", etc.
+        // 🚫 FILTRO DE SEGURIDAD MULTILENGUAJE
         const patronesProhibidos = [
-            /hentai/i, 
-            /porno/i, 
-            /sexo/i, 
-            /pene/i, 
-            /xxx/i,
-            /nude/i,
-            /rule\s*34/i,      // Bloquea "rule34", "rule 34"
-            /\brule\b/i,        // Bloquea la palabra "rule" sola
-            /r34/i,            // Abreviación común
-            /puta/i,
-            /vagina/i,
-            /ereccion/i,
-            /pack/i,           // Muy usado para pedir fotos
-            /cp\b/i,           // Término prohibido muy grave en Discord
-            /gore/i            // Para evitar videos violentos
+            // --- Español ---
+            /hentai/i, /porno/i, /sexo/i, /pene/i, /xxx/i, /nude/i, /puta/i, /vagina/i, /ereccion/i, /pack/i,
+            /reproductor/i, /esperm/i, /semen/i, /paj/i,
+            
+            // --- Inglés ---
+            /sperm/i, /dick/i, /porn/i, /sex\b/i, /fuck/i, /pussy/i, /blowjob/i, /cock\b/i,
+            
+            // --- Variaciones y Códigos ---
+            /rule\s*34/i, /r34/i, /\brule\b/i, /cp\b/i, /gore/i, /testic/i
         ];
 
-        // Verificamos si la búsqueda coincide con algún patrón
         const esGrosero = patronesProhibidos.some(patron => patron.test(query));
 
         if (esGrosero) {
             return interaction.reply({ 
-                content: '❌ **Lumina Security:** Tu búsqueda contiene términos bloqueados por seguridad. ¡Pórtate bien! 🤨', 
+                content: '❌ **Lumina Security:** Esa búsqueda no está permitida por políticas de seguridad (Español/Inglés). ¡Mantén el respeto! 🤨', 
                 ephemeral: true 
             });
         }
 
-        // Si pasa el filtro, le damos tiempo a YouTube para buscar
         await interaction.deferReply(); 
 
         try {
@@ -55,11 +45,11 @@ module.exports = {
             if (video) {
                 await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
             } else {
-                await interaction.editReply('❌ No encontré ningún video con esa búsqueda.');
+                await interaction.editReply('❌ No encontré ningún video.');
             }
         } catch (error) {
-            console.error('Error buscando en YouTube:', error);
-            await interaction.editReply('⚠️ Hubo un error al buscar el video. Inténtalo más tarde.');
+            console.error('Error:', error);
+            await interaction.editReply('⚠️ Error al buscar el video.');
         }
     },
 };
