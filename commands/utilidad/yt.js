@@ -4,7 +4,7 @@ const ytSearch = require('yt-search');
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('yt')
-        .setDescription('Busca un video en YouTube (Con filtro de seguridad)')
+        .setDescription('Busca en YouTube (Filtro de seguridad avanzado)')
         .setIntegrationTypes([ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
         .addStringOption(option =>
@@ -12,21 +12,40 @@ module.exports = {
                 .setDescription('Lo que quieres buscar')
                 .setRequired(true)),
     async execute(interaction) {
-        const query = interaction.options.getString('busqueda').toLowerCase();
+        // Pasamos todo a minúsculas y quitamos espacios extra para que el filtro sea más duro
+        const query = interaction.options.getString('busqueda').toLowerCase().trim();
         
-        // 🚫 LISTA NEGRA: Agrega aquí todas las palabras que quieras bloquear
-        const palabrasProhibidas = ['pene', 'porno', 'xxx', 'sexo', 'nude', 'hentai'];
+        // 🛡️ LISTA NEGRA DE PATRONES (RegEx)
+        // Bloquea variaciones como "hentaiii", "rule 34", "por-no", etc.
+        const patronesProhibidos = [
+            /hentai/i, 
+            /porno/i, 
+            /sexo/i, 
+            /pene/i, 
+            /xxx/i,
+            /nude/i,
+            /rule\s*34/i,      // Bloquea "rule34", "rule 34"
+            /\brule\b/i,        // Bloquea la palabra "rule" sola
+            /r34/i,            // Abreviación común
+            /puta/i,
+            /vagina/i,
+            /ereccion/i,
+            /pack/i,           // Muy usado para pedir fotos
+            /cp\b/i,           // Término prohibido muy grave en Discord
+            /gore/i            // Para evitar videos violentos
+        ];
 
-        // Revisamos si la búsqueda tiene alguna palabra mala
-        const esGrosero = palabrasProhibidas.some(palabra => query.includes(palabra));
+        // Verificamos si la búsqueda coincide con algún patrón
+        const esGrosero = patronesProhibidos.some(patron => patron.test(query));
 
         if (esGrosero) {
             return interaction.reply({ 
-                content: '❌ **Error de Seguridad:** Tu búsqueda contiene palabras no permitidas. ¡Pórtate bien! 🤨', 
+                content: '❌ **Lumina Security:** Tu búsqueda contiene términos bloqueados por seguridad. ¡Pórtate bien! 🤨', 
                 ephemeral: true 
             });
         }
 
+        // Si pasa el filtro, le damos tiempo a YouTube para buscar
         await interaction.deferReply(); 
 
         try {
@@ -36,11 +55,11 @@ module.exports = {
             if (video) {
                 await interaction.editReply(`🎥 **${video.title}**\n${video.url}`);
             } else {
-                await interaction.editReply('❌ No encontré ningún video.');
+                await interaction.editReply('❌ No encontré ningún video con esa búsqueda.');
             }
         } catch (error) {
-            console.error('Error:', error);
-            await interaction.editReply('⚠️ Error al buscar el video.');
+            console.error('Error buscando en YouTube:', error);
+            await interaction.editReply('⚠️ Hubo un error al buscar el video. Inténtalo más tarde.');
         }
     },
 };
