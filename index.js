@@ -10,11 +10,9 @@ const client = new Client({
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.DirectMessages, // Añadido para comandos en MD
     ],
 });
 
-// --- CARGADOR DE COMANDOS ---
 client.commands = new Collection();
 const foldersPath = path.join(__dirname, 'commands');
 
@@ -35,60 +33,51 @@ if (fs.existsSync(foldersPath)) {
     }
 }
 
-// --- EVENTO: READY ---
 client.once('ready', () => {
-    console.log(`✅ LuminaJS (Multi-Instalable) activo como ${client.user.tag}`);
+    console.log(`✅ LuminaJS listo como ${client.user.tag}`);
 });
 
-// --- EVENTO: INTERACCIONES ---
 client.on('interactionCreate', async interaction => {
-    
-    // Soporte para Comandos (Servidores + Aplicación de Usuario)
+    // 1. COMANDOS SLASH
     if (interaction.isChatInputCommand()) {
         const command = client.commands.get(interaction.commandName);
         if (!command) return;
-
         try {
             await command.execute(interaction);
         } catch (error) {
-            console.error(error);
-            // Respuesta amigable si falla
-            if (interaction.replied || interaction.deferred) {
-                await interaction.followUp({ content: 'Error ejecutando comando.', ephemeral: true });
-            } else {
+            console.error("Error en comando:", error);
+            // Solo respondemos si no se ha respondido ya
+            if (!interaction.replied && !interaction.deferred) {
                 await interaction.reply({ content: 'Error ejecutando comando.', ephemeral: true });
             }
         }
+        return; // Salimos para evitar que intente procesar el botón aquí
     }
 
-    // Sistema de Verificación por Botón
-    if (interaction.isButton()) {
-        if (interaction.customId === 'verify') {
-            // Verificamos que la interacción ocurra en un servidor
-            if (!interaction.guild) {
-                return interaction.reply({ content: 'La verificación solo funciona dentro del servidor.', ephemeral: true });
-            }
+    // 2. BOTÓN DE VERIFICACIÓN
+    if (interaction.isButton() && interaction.customId === 'verify') {
+        const roleId = '1501028206168506378';
+        const role = interaction.guild.roles.cache.get(roleId);
 
-            const roleId = '1501028206168506378';
-            const role = interaction.guild.roles.cache.get(roleId);
+        if (!role) {
+            return interaction.reply({ content: '❌ Rol no encontrado.', ephemeral: true }).catch(() => {});
+        }
 
-            if (!role) return interaction.reply({ content: '❌ Rol no encontrado.', ephemeral: true });
-
-            try {
-                await interaction.member.roles.add(role);
-                await interaction.reply({ content: '✅ Verificado correctamente.', ephemeral: true });
-            } catch (error) {
-                await interaction.reply({ content: '❌ Error de permisos. Sube mi rol.', ephemeral: true });
-            }
+        try {
+            await interaction.member.roles.add(role);
+            return interaction.reply({ content: '✅ Verificado.', ephemeral: true }).catch(() => {});
+        } catch (error) {
+            console.error("Error al dar rol:", error);
+            return interaction.reply({ content: '❌ Error de permisos (Sube mi rol).', ephemeral: true }).catch(() => {});
         }
     }
 });
 
-// --- EVITAR CIERRE EN RENDER ---
+// Servidor para Render
 const port = process.env.PORT || 3000;
 http.createServer((req, res) => {
     res.writeHead(200);
-    res.end('LuminaJS Status: OK');
+    res.end('LuminaJS OK');
 }).listen(port);
 
 client.login(process.env.TOKEN);
