@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Collection } = require('discord.js');
+const { Client, GatewayIntentBits, Collection, Partials } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('http');
@@ -10,9 +10,12 @@ const client = new Client({
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.DirectMessages, 
     ],
+    partials: [Partials.Channel], 
 });
 
+// --- CARGADOR DE COMANDOS ---
 client.commands = new Collection();
 const foldersPath = path.join(__dirname, 'commands');
 
@@ -34,50 +37,57 @@ if (fs.existsSync(foldersPath)) {
 }
 
 client.once('ready', () => {
-    console.log(`✅ LuminaJS listo como ${client.user.tag}`);
+    console.log(`✅ LuminaJS Online | Usuario: ${client.user.tag}`);
 });
 
+// --- MANEJADOR DE INTERACCIONES (EL CORAZÓN DEL FIX) ---
 client.on('interactionCreate', async interaction => {
-    // 1. COMANDOS SLASH
-    if (interaction.isChatInputCommand()) {
-        const command = client.commands.get(interaction.commandName);
-        if (!command) return;
-        try {
+    try {
+        // 1. COMANDOS SLASH (Servidores y Aplicación)
+        if (interaction.isChatInputCommand()) {
+            const command = client.commands.get(interaction.commandName);
+            if (!command) return;
             await command.execute(interaction);
-        } catch (error) {
-            console.error("Error en comando:", error);
-            // Solo respondemos si no se ha respondido ya
-            if (!interaction.replied && !interaction.deferred) {
-                await interaction.reply({ content: 'Error ejecutando comando.', ephemeral: true });
+            return; // Detener aquí para que no pase a la lógica de botones
+        }
+
+        // 2. BOTÓN DE VERIFICACIÓN
+        if (interaction.isButton() && interaction.customId === 'verify') {
+            if (!interaction.guild) {
+                return interaction.reply({ content: 'Usa esto en el servidor.', ephemeral: true });
             }
-        }
-        return; // Salimos para evitar que intente procesar el botón aquí
-    }
 
-    // 2. BOTÓN DE VERIFICACIÓN
-    if (interaction.isButton() && interaction.customId === 'verify') {
-        const roleId = '1501028206168506378';
-        const role = interaction.guild.roles.cache.get(roleId);
+            const roleId = '1501028206168506378';
+            const role = interaction.guild.roles.cache.get(roleId);
 
-        if (!role) {
-            return interaction.reply({ content: '❌ Rol no encontrado.', ephemeral: true }).catch(() => {});
-        }
+            if (!role) {
+                return interaction.reply({ content: '❌ Rol no encontrado.', ephemeral: true });
+            }
 
-        try {
             await interaction.member.roles.add(role);
-            return interaction.reply({ content: '✅ Verificado.', ephemeral: true }).catch(() => {});
-        } catch (error) {
-            console.error("Error al dar rol:", error);
-            return interaction.reply({ content: '❌ Error de permisos (Sube mi rol).', ephemeral: true }).catch(() => {});
+            // Usamos .catch() por si la interacción ya fue respondida por lag
+            await interaction.reply({ content: '✅ Verificado.', ephemeral: true }).catch(() => {});
+        }
+
+    } catch (error) {
+        console.error("❌ Error detectado:");
+        console.error(error);
+
+        // SOLO intenta responder si no se ha respondido ya (esto evita el error de tu captura)
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction.reply({ 
+                content: 'Hubo un error interno. Intenta de nuevo.', 
+                ephemeral: true 
+            }).catch(() => {});
         }
     }
 });
 
-// Servidor para Render
+// Servidor para que Render no mate el bot
 const port = process.env.PORT || 3000;
 http.createServer((req, res) => {
     res.writeHead(200);
-    res.end('LuminaJS OK');
+    res.end('LuminaJS: Status 200 OK');
 }).listen(port);
 
 client.login(process.env.TOKEN);
