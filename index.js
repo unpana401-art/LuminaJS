@@ -53,7 +53,7 @@ client.on('interactionCreate', async interaction => {
     if (interaction.isButton()) {
         if (interaction.customId === 'verify_button') {
             // COLOCA AQUÍ EL ID DEL ROL DE TU SERVIDOR
-            const roleId = 'TU_ID_DE_ROL_AQUI'; 
+            const roleId = '1501028206168506378'; 
             const role = interaction.guild.roles.cache.get(roleId);
 
             if (!role) {
