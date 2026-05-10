@@ -1,79 +1,74 @@
-const { Client, GatewayIntentBits, Partials } = require('discord.js');
-const Groq = require('groq-sdk');
-const http = require('http'); 
+const { Client, GatewayIntentBits, Collection, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const fs = require('node:fs');
+const path = require('node:path');
 require('dotenv').config();
 
-// ==========================================
-// 1. SERVIDOR PARA RENDER (EVITA ERRORES)
-// ==========================================
-const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('LuminaJS funcionando correctamente\n');
-});
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`🌐 Servidor de mantenimiento en puerto ${PORT}`);
-});
-
-// ==========================================
-// 2. CONFIGURACIÓN DEL BOT
-// ==========================================
 const client = new Client({
     intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
-        GatewayIntentBits.DirectMessages
+        GatewayIntentBits.GuildMembers,
     ],
-    partials: [Partials.Channel]
 });
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+// --- CARGADOR DE COMANDOS (Estructura original mejorada para subcarpetas) ---
+client.commands = new Collection();
+const foldersPath = path.join(__dirname, 'commands');
+const commandFolders = fs.readdirSync(foldersPath);
 
+for (const folder of commandFolders) {
+    const commandsPath = path.join(foldersPath, folder);
+    const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+    for (const file of commandFiles) {
+        const filePath = path.join(commandsPath, file);
+        const command = require(filePath);
+        if ('data' in command && 'execute' in command) {
+            client.commands.set(command.data.name, command);
+        }
+    }
+}
+
+// --- EVENTO: READY ---
 client.once('ready', () => {
-    console.log(`✅ LuminaJS está en línea como ${client.user.tag}`);
+    console.log(`LuminaJS activo como ${client.user.tag}`);
 });
 
-// ==========================================
-// 3. RESPUESTA A MENCIONES + FILTRO + IA
-// ==========================================
-client.on('messageCreate', async (message) => {
-    if (message.author.bot || !message.mentions.has(client.user)) return;
+// --- EVENTO: INTERACTION CREATE ---
+client.on('interactionCreate', async interaction => {
+    // 1. Lógica para Comandos Slash (Tu sistema original)
+    if (interaction.isChatInputCommand()) {
+        const command = client.commands.get(interaction.commandName);
+        if (!command) return;
 
-    const contenido = message.content.replace(/<@!?\d+>/g, '').trim();
-    if (!contenido) return message.reply("¿En qué puedo ayudarte? 🤖");
-
-    // Filtro de Seguridad (Palabras Malas)
-    const cleanQuery = contenido.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const listaNegra = ['semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo'];
-
-    if (listaNegra.some(palabra => cleanQuery.includes(palabra))) {
-        return message.reply("❌ **Seguridad Lumina:** No puedo procesar eso por políticas de contenido.");
+        try {
+            await command.execute(interaction);
+        } catch (error) {
+            console.error(error);
+            await interaction.reply({ content: 'Error al ejecutar el comando.', ephemeral: true });
+        }
     }
 
-    try {
-        await message.channel.sendTyping();
+    // 2. Lógica para el Botón de Verificación (Nueva funcionalidad)
+    if (interaction.isButton()) {
+        if (interaction.customId === 'verify_button') {
+            // COLOCA AQUÍ EL ID DEL ROL DE TU SERVIDOR
+            const roleId = 'TU_ID_DE_ROL_AQUI'; 
+            const role = interaction.guild.roles.cache.get(roleId);
 
-        const completion = await groq.chat.completions.create({
-            messages: [
-                { 
-                    role: 'system', 
-                    content: 'Eres LuminaJS, una IA ingeniosa experta en física y programación. Responde de forma clara y directa.' 
-                },
-                { role: 'user', content: contenido }
-            ],
-            model: 'llama-3.3-70b-versatile', 
-            temperature: 0.7,
-        });
+            if (!role) {
+                return interaction.reply({ content: 'No se encontró el rol.', ephemeral: true });
+            }
 
-        const respuesta = completion.choices[0].message.content;
-        await message.reply(respuesta.length > 2000 ? respuesta.substring(0, 1990) + "..." : respuesta);
-
-    } catch (error) {
-        console.error('Error IA:', error);
-        message.reply("⚠️ Hubo un fallo en mi red neuronal. Inténtalo de nuevo.");
+            try {
+                await interaction.member.roles.add(role);
+                await interaction.reply({ content: '✅ Te has verificado correctamente.', ephemeral: true });
+            } catch (error) {
+                console.error(error);
+                await interaction.reply({ content: 'No tengo permisos para darte el rol.', ephemeral: true });
+            }
+        }
     }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.login(process.env.TOKEN);
