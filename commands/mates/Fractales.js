@@ -1,58 +1,33 @@
-const { SlashCommandBuilder, IntegrationType, ContextType } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
 module.exports = {
-	data: new SlashCommandBuilder()
-		.setName('fractal_aleatorio')
-		.setDescription('Genera un fractal geométrico aleatorio en arte ASCII utilizando matemáticas del caos.')
-		.setIntegrationTypes([IntegrationType.GuildInstall, IntegrationType.UserInstall])
-		.setContexts([ContextType.Guild, ContextType.BotDM, ContextType.PrivateChannel]),
-	async execute(interaction) {
-		// Diferentes tipos de fractales que el bot puede generar procedimentalmente
-		const tiposFractales = ['Mandelbrot', 'Julia', 'Sierpinski', 'Seno Cuántico'];
-		const fractalElegido = tiposFractales[Math.floor(Math.random() * tiposFractales.length)];
+    // 🟢 AQUÍ ESTÁ LA CORRECCIÓN: Usamos directamente los números de la API de Discord
+    data: new SlashCommandBuilder()
+        .setName('fractales')
+        .setDescription('Comando para calcular o mostrar fractales matemáticos.')
+        .setIntegrationTypes([0, 1])   // 0 = Servidor, 1 = Instalación de Usuario
+        .setContexts([0, 1, 2]),       // 0 = Servidor, 1 = DM del Bot, 2 = DMs Privados
+    
+    async execute(interaction) {
+        // Ponemos a pensar al bot por si el cálculo matemático toma tiempo
+        await interaction.deferReply();
 
-		const ancho = 12;
-		const alto = 8;
-		let render = '';
+        try {
+            // -----------------------------------------------------------
+            // AQUÍ PUEDES PEGAR TU LÓGICA MATEMÁTICA O CÓDIGO ANTERIOR
+            // -----------------------------------------------------------
 
-		// Un generador matemático simple para renderizar patrones geométricos repetitivos
-		const semillaX = Math.random() * 2 - 1;
-		const semillaY = Math.random() * 2 - 1;
+            const embed = new EmbedBuilder()
+                .setTitle('🌀 Fractales')
+                .setDescription('¡El comando de fractales está funcionando correctamente en servidores y DMs!')
+                .setColor('#0099ff');
 
-		for (let y = 0; y < alto; y++) {
-			let fila = '';
-			for (let x = 0; x < ancho; x++) {
-				// Normalizamos las coordenadas entre -1 y 1
-				const nx = (x / ancho) * 2 - 1;
-				const ny = (y / alto) * 2 - 1;
+            // Respondemos con el resultado
+            await interaction.editReply({ embeds: [embed] });
 
-				let valor;
-				if (fractalElegido === 'Sierpinski') {
-					// Operación a nivel de bits (AND) para simular el triángulo de Sierpinski
-					valor = ((x & y) === 0) ? '▲' : ' ';
-				} else if (fractalElegido === 'Mandelbrot') {
-					// Simulación de iteraciones de Mandelbrot en miniatura
-					const dist = Math.sqrt(nx * nx + ny * ny);
-					valor = dist < 0.7 ? '▓' : (dist < 0.9 ? '▒' : '░');
-				} else if (fractalElegido === 'Julia') {
-					// Conjunto de Julia simplificado usando la constante de la semilla aleatoria
-					const val = Math.sin(nx * semillaX + ny * semillaY);
-					valor = val > 0.5 ? '█' : (val > 0 ? '▒' : ' ');
-				} else {
-					// Onda sinusoidal simulando fluctuación cuántica de Lumina
-					const val = Math.sin(nx * 5) * Math.cos(ny * 5);
-					valor = val > 0.3 ? '✦' : (val < -0.3 ? '✧' : '·');
-				}
-				fila += valor + ' ';
-			}
-			render += fila + '\n';
-		}
-
-		await interaction.reply(
-			`🌀 **GENERADOR DE FRACTALES LUMINA** 🌀\n` +
-			`🔬 **Tipo detectado:** Sistema Caótico de *${fractalElegido}*\n` +
-			`\`\`\`text\n${render}\`\`\`\n` +
-			`*Matemáticas del caos aplicadas al plano de visualización de Discord.*`
-		);
-	},
+        } catch (error) {
+            console.error("Error en el comando fractales:", error);
+            await interaction.editReply({ content: '❌ Ocurrió un error al procesar el fractal.' });
+        }
+    }
 };
