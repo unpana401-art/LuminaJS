@@ -115,7 +115,7 @@ client.on('interactionCreate', async (interaction) => {
             const rolesPorServidor = {
                 'ID_DE_TU_PRIMER_SERVIDOR': '1501028206168506378', // Tu rol verificado original
                 'ID_DE_TU_SEGUNDO_SERVIDOR': '1718828',             // Ejemplo Servidor A
-                'ID_DE_OTRO_SERVIDOR': '1881837',                    // Ejemplo Servidor B
+                '1507921520423600239': '1881837',                    // Ejemplo Servidor B
                 // Puedes seguir agregando más servidores siguiendo este mismo formato...
             };
 
