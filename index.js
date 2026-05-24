@@ -10,9 +10,9 @@ const client = new Client({
     intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.MessageContent, // VITAL para leer el -setup y hablar con la IA
+        GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.DirectMessages, // Para que funcione en mensajes privados
+        GatewayIntentBits.DirectMessages, 
     ],
     partials: [Partials.Channel],
 });
@@ -48,14 +48,12 @@ client.once('ready', () => {
 
 // 5. EVENTO: LECTURA DE MENSAJES (IA Y VERIFICACIÓN MANUAL)
 client.on('messageCreate', async (message) => {
-    // Ignorar a otros bots
     if (message.author.bot) return;
 
-    // A) Comando Manual de Verificación (-setup)
     if (message.content === '-setup' && message.member?.permissions.has('Administrator')) {
         const embed = new EmbedBuilder()
             .setTitle('🛡️ Verificación de Seguridad')
-            .setDescription('Haz clic en el botón de abajo para acceder al servidor y ver los canales.')
+            .setDescription('Pulsa el botón de abajo para obtener acceso al servidor.')
             .setColor('#0099ff');
 
         const row = new ActionRowBuilder().addComponents(
@@ -66,16 +64,12 @@ client.on('messageCreate', async (message) => {
         );
 
         await message.channel.send({ embeds: [embed], components: [row] });
-        // Borramos el mensaje de "-setup" para que el canal quede limpio
         await message.delete().catch(() => {}); 
         return;
     }
 
-    // B) IA: Responder si la mencionan o si es un Mensaje Privado (DM)
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
-
-        // Limpiamos la mención del bot para que la IA solo lea el texto
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
         const inputIA = textoLimpio || "Hola";
 
@@ -85,7 +79,7 @@ client.on('messageCreate', async (message) => {
                     { role: "system", content: "Eres LuminaJS, una asistente de inteligencia artificial avanzada. Eres experta en programación, física teórica y matemáticas. Responde de forma clara, lógica y amigable." },
                     { role: "user", content: inputIA }
                 ],
-                model: "llama3-8b-8192", // Modelo de Llama 3
+                model: "llama3-8b-8192", 
             });
             await message.reply(completion.choices[0]?.message?.content || "No pude procesar la información.");
         } catch (error) {
@@ -98,7 +92,6 @@ client.on('messageCreate', async (message) => {
 // 6. EVENTO: INTERACCIONES (COMANDOS SLASH Y BOTONES)
 client.on('interactionCreate', async (interaction) => {
     try {
-        // A) Ejecutar Comandos Slash
         if (interaction.isChatInputCommand()) {
             const command = client.commands.get(interaction.commandName);
             if (!command) return;
@@ -106,54 +99,35 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // B) Botón de Verificación Multi-Servidor
+        // B) Botón de Verificación Corregido
         if (interaction.isButton() && interaction.customId === 'verify') {
-            if (!interaction.guild) return; // Evitar que traten de verificarse por mensaje privado
+            if (!interaction.guild) return; 
 
-            // 🗺️ DICCIONARIO DE ROLES POR SERVIDOR
-            // Configuración: 'ID_DEL_SERVIDOR': 'ID_DEL_ROL_VERIFICADO_DE_ESE_SERVIDOR'
-            const rolesPorServidor = {
-                'ID_DE_TU_PRIMER_SERVIDOR': '1501028206168506378', // Tu rol verificado original
-                'ID_DE_TU_SEGUNDO_SERVIDOR': '1718828',             // Ejemplo Servidor A
-                '1507921520423600239': '1881837',                    // Ejemplo Servidor B
-                // Puedes seguir agregando más servidores siguiendo este mismo formato...
-            };
+            // Ponemos a Discord en modo "Pensando..." para evitar el error de "Interacción fallida"
+            await interaction.deferReply({ ephemeral: true });
 
-            // Detectamos en qué servidor se pulsó el botón y buscamos su rol correspondiente
-            const roleId = rolesPorServidor[interaction.guild.id];
-
-            // Si el servidor actual no está registrado en el diccionario
-            if (!roleId) {
-                if (!interaction.replied && !interaction.deferred) {
-                    return await interaction.reply({ 
-                        content: '❌ Este servidor no está configurado en el sistema de verificación de Lumina.', 
-                        ephemeral: true 
-                    });
-                }
-                return;
-            }
-
+            // El ID del rol que me pasaste
+            const roleId = '1507921520423600239'; 
             const role = interaction.guild.roles.cache.get(roleId);
 
             if (!role) {
-                if (!interaction.replied && !interaction.deferred) {
-                    return await interaction.reply({ content: '❌ Error interno: El rol configurado no existe en este servidor.', ephemeral: true });
-                }
-                return;
+                return await interaction.editReply({ content: '❌ Error interno: Rol no encontrado en este servidor.' });
             }
 
-            // Otorgamos el rol correspondiente
+            // Dar el rol
             await interaction.member.roles.add(role);
 
-            // Responder de forma segura para evitar errores de interacción
-            if (!interaction.replied && !interaction.deferred) {
-                await interaction.reply({ content: '✅ ¡Acceso concedido! Has sido verificado correctamente en este servidor.', ephemeral: true });
-            }
+            // Responder que todo salió bien
+            await interaction.editReply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.' });
         }
     } catch (error) {
         console.error("❌ Error en interacción:", error);
-        if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: 'Ocurrió un error al procesar esta acción.', ephemeral: true }).catch(() => {});
+        
+        // Si el bot no tiene permisos, te avisa en lugar de crashear
+        if (interaction.deferred) {
+            await interaction.editReply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios en los ajustes, y que tenga permiso de "Gestionar roles".' });
+        } else if (!interaction.replied) {
+            await interaction.reply({ content: '❌ Ocurrió un error al procesar esta acción.', ephemeral: true }).catch(() => {});
         }
     }
 });
