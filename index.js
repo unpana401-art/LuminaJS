@@ -74,7 +74,7 @@ client.on('messageCreate', async (message) => {
     // B) IA: Responder si la mencionan o si es un Mensaje Privado (DM)
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
-        
+
         // Limpiamos la mención del bot para que la IA solo lea el texto
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
         const inputIA = textoLimpio || "Hola";
@@ -106,26 +106,48 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // B) Botón de Verificación
+        // B) Botón de Verificación Multi-Servidor
         if (interaction.isButton() && interaction.customId === 'verify') {
             if (!interaction.guild) return; // Evitar que traten de verificarse por mensaje privado
 
-            const roleId = '1501028206168506378'; // Revisa que este ID sea el correcto
-            const role = interaction.guild.roles.cache.get(roleId);
+            // 🗺️ DICCIONARIO DE ROLES POR SERVIDOR
+            // Configuración: 'ID_DEL_SERVIDOR': 'ID_DEL_ROL_VERIFICADO_DE_ESE_SERVIDOR'
+            const rolesPorServidor = {
+                'ID_DE_TU_PRIMER_SERVIDOR': '1501028206168506378', // Tu rol verificado original
+                'ID_DE_TU_SEGUNDO_SERVIDOR': '1718828',             // Ejemplo Servidor A
+                'ID_DE_OTRO_SERVIDOR': '1881837',                    // Ejemplo Servidor B
+                // Puedes seguir agregando más servidores siguiendo este mismo formato...
+            };
 
-            if (!role) {
+            // Detectamos en qué servidor se pulsó el botón y buscamos su rol correspondiente
+            const roleId = rolesPorServidor[interaction.guild.id];
+
+            // Si el servidor actual no está registrado en el diccionario
+            if (!roleId) {
                 if (!interaction.replied && !interaction.deferred) {
-                    return await interaction.reply({ content: '❌ Error interno: Rol no encontrado.', ephemeral: true });
+                    return await interaction.reply({ 
+                        content: '❌ Este servidor no está configurado en el sistema de verificación de Lumina.', 
+                        ephemeral: true 
+                    });
                 }
                 return;
             }
 
-            // Dar el rol
+            const role = interaction.guild.roles.cache.get(roleId);
+
+            if (!role) {
+                if (!interaction.replied && !interaction.deferred) {
+                    return await interaction.reply({ content: '❌ Error interno: El rol configurado no existe en este servidor.', ephemeral: true });
+                }
+                return;
+            }
+
+            // Otorgamos el rol correspondiente
             await interaction.member.roles.add(role);
-            
-            // Responder con seguridad para evitar errores "40060" o de interacción desconocida
+
+            // Responder de forma segura para evitar errores de interacción
             if (!interaction.replied && !interaction.deferred) {
-                await interaction.reply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.', ephemeral: true });
+                await interaction.reply({ content: '✅ ¡Acceso concedido! Has sido verificado correctamente en este servidor.', ephemeral: true });
             }
         }
     } catch (error) {
