@@ -46,11 +46,14 @@ client.once('ready', () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
 });
 
-// 5. EVENTO: LECTURA DE MENSAJES (IA Y VERIFICACIÓN MANUAL)
+// 5. EVENTO: LECTURA DE MENSAJES (IA Y VERIFICACIÓN MANUAL CORREGIDA)
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
-    if (message.content === '-setup' && message.member?.permissions.has('Administrator')) {
+    // Ejecución limpia del Setup
+    if (message.content === '-setup') {
+        if (!message.member?.permissions.has('Administrator')) return;
+
         const embed = new EmbedBuilder()
             .setTitle('🛡️ Verificación de Seguridad')
             .setDescription('Pulsa el botón de abajo para obtener acceso al servidor.')
@@ -63,11 +66,16 @@ client.on('messageCreate', async (message) => {
                 .setStyle(ButtonStyle.Success)
         );
 
-        await message.channel.send({ embeds: [embed], components: [row] });
-        await message.delete().catch(() => {}); 
-        return;
+        try {
+            await message.channel.send({ embeds: [embed], components: [row] });
+            // Eliminamos el delete problemático para evitar conflictos de promesas en Render
+        } catch (err) {
+            console.error("Error al enviar el setup:", err);
+        }
+        return; // Terminamos por completo la ejecución aquí
     }
 
+    // Interacción con la IA de Groq
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
@@ -107,20 +115,19 @@ client.on('interactionCreate', async (interaction) => {
             const role = interaction.guild.roles.cache.get(roleId);
 
             if (!role) {
-                // Respuesta inmediata directa sin deferReply
                 return await interaction.reply({ content: '❌ Error interno: Rol no encontrado en este servidor.', ephemeral: true });
             }
 
-            // Dar el rol y responder de un solo golpe
+            // Asignar el rol al miembro
             await interaction.member.roles.add(role);
+            
+            // Respuesta efímera directa e instantánea
             return await interaction.reply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.', ephemeral: true });
         }
     } catch (error) {
         console.error("❌ Error en interacción:", error);
-        
-        // Atrapamos errores de permisos al instante si Discord no dejó contestar
         if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios en los ajustes, y que tenga permiso de "Gestionar roles".', ephemeral: true }).catch(() => {});
+            await interaction.reply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios.', ephemeral: true }).catch(() => {});
         }
     }
 });
