@@ -99,35 +99,28 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // B) Botón de Verificación Corregido
+        // B) Botón de Verificación Corregido Definitivamente
         if (interaction.isButton() && interaction.customId === 'verify') {
             if (!interaction.guild) return; 
 
-            // Ponemos a Discord en modo "Pensando..." para evitar el error de "Interacción fallida"
-            await interaction.deferReply({ ephemeral: true });
-
-            // El ID del rol que me pasaste
             const roleId = '1507921520423600239'; 
             const role = interaction.guild.roles.cache.get(roleId);
 
             if (!role) {
-                return await interaction.editReply({ content: '❌ Error interno: Rol no encontrado en este servidor.' });
+                // Respuesta inmediata directa sin deferReply
+                return await interaction.reply({ content: '❌ Error interno: Rol no encontrado en este servidor.', ephemeral: true });
             }
 
-            // Dar el rol
+            // Dar el rol y responder de un solo golpe
             await interaction.member.roles.add(role);
-
-            // Responder que todo salió bien
-            await interaction.editReply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.' });
+            return await interaction.reply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.', ephemeral: true });
         }
     } catch (error) {
         console.error("❌ Error en interacción:", error);
         
-        // Si el bot no tiene permisos, te avisa en lugar de crashear
-        if (interaction.deferred) {
-            await interaction.editReply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios en los ajustes, y que tenga permiso de "Gestionar roles".' });
-        } else if (!interaction.replied) {
-            await interaction.reply({ content: '❌ Ocurrió un error al procesar esta acción.', ephemeral: true }).catch(() => {});
+        // Atrapamos errores de permisos al instante si Discord no dejó contestar
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction.reply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios en los ajustes, y que tenga permiso de "Gestionar roles".', ephemeral: true }).catch(() => {});
         }
     }
 });
