@@ -20,7 +20,7 @@ const client = new Client({
 // 2. CONFIGURACIÓN DE IA (GROQ)
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// 3. CARGADOR DE COMANDOS (Soporta tus subcarpetas como 'utilidad')
+// 3. CARGADOR DE COMANDOS (Soporta subcarpetas)
 client.commands = new Collection();
 const foldersPath = path.join(__dirname, 'commands');
 
@@ -46,11 +46,10 @@ client.once('ready', () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
 });
 
-// 5. EVENTO: LECTURA DE MENSAJES (Exclusivo para hablar con la IA de Groq)
+// 5. EVENTO: LECTURA DE MENSAJES (IA DE GROQ)
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
-    // Si mencionan al bot o es un mensaje privado, responde la IA
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
@@ -72,10 +71,9 @@ client.on('messageCreate', async (message) => {
     }
 });
 
-// 6. EVENTO: INTERACCIONES (Redirige el control a tus archivos en la carpeta commands)
+// 6. EVENTO: INTERACCIONES (COMANDOS SLASH Y BOTÓN DINÁMICO)
 client.on('interactionCreate', async (interaction) => {
     try {
-        // Ejecuta los Comandos de Barra (/setup, etc.) cargados desde commands/utilidad/
         if (interaction.isChatInputCommand()) {
             const command = client.commands.get(interaction.commandName);
             if (!command) return;
@@ -83,12 +81,27 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // Si usas un colector de componentes o manejas el botón directamente dentro 
-        // del archivo de tu comando interno, dejamos este espacio vacío aquí.
-        // ¡Esto evita el conflicto de doble respuesta y arregla el "Interacción fallida"!
-        
+        // ¡AQUÍ ESTÁ LA MAGIA! Atrapamos el customId dinámico que programaste
+        if (interaction.isButton() && interaction.customId.startsWith('verificar_usuario-')) {
+            // Extraemos la ID del rol separándola por el guion
+            const roleId = interaction.customId.split('-')[1]; 
+            const role = interaction.guild.roles.cache.get(roleId);
+
+            if (!role) {
+                return await interaction.reply({ content: '❌ Error: El rol configurado ya no existe en el servidor.', ephemeral: true });
+            }
+
+            // Damos el rol al usuario
+            await interaction.member.roles.add(role);
+            
+            // Respondemos instantáneamente para que no salga "Interacción fallida"
+            return await interaction.reply({ content: `✅ ¡Verificación exitosa! Se te ha asignado el rol **${role.name}**.`, ephemeral: true });
+        }
     } catch (error) {
         console.error("❌ Error en interacción:", error);
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction.reply({ content: '❌ Ocurrió un error. Verifica que el rol de LuminaJS esté por encima del rol a asignar en la configuración del servidor.', ephemeral: true }).catch(() => {});
+        }
     }
 });
 
