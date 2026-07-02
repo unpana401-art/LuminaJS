@@ -1,0 +1,62 @@
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const Groq = require('groq-sdk');
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
+module.exports = {
+	data: new SlashCommandBuilder()
+		.setName('imagine')
+		.setDescription('Genera un prompt detallado para crear imágenes con IA')
+		.addStringOption(option =>
+			option.setName('idea')
+				.setDescription('Describe lo que quieres imaginar')
+				.setRequired(true))
+		.addStringOption(option =>
+			option.setName('estilo')
+				.setDescription('Estilo artístico')
+				.setRequired(false)
+				.addChoices(
+					{ name: 'Anime', value: 'anime style' },
+					{ name: 'Realista', value: 'photorealistic, 8k' },
+					{ name: 'Cyberpunk', value: 'cyberpunk, neon, futuristic' },
+					{ name: 'Pixel Art', value: 'pixel art, 16-bit' },
+					{ name: 'Óleo', value: 'oil painting' }
+				)),
+	
+	async execute(interaction) {
+		await interaction.deferReply();
+		const idea = interaction.options.getString('idea');
+		const estilo = interaction.options.getString('estilo') || 'digital art';
+		
+		try {
+			const completion = await groq.chat.completions.create({
+				messages: [
+					{
+						role: "system",
+						content: "Eres un experto en prompt engineering para IA generativa. Toma la idea del usuario y expándela en un prompt detallado en inglés, con descriptores de iluminación, cámara, calidad y estilo. Devuelve solo el prompt, sin explicación."
+					},
+					{ role: "user", content: `Idea: ${idea}. Estilo: ${estilo}` }
+				],
+				model: "llama3-8b-8192",
+				temperature: 0.8
+			});
+			
+			const prompt = completion.choices[0]?.message?.content || `${idea}, ${estilo}`;
+			
+			const embed = new EmbedBuilder()
+				.setTitle('🎨 Prompt generado por LuminaJS')
+				.setDescription(`\`\`\`${prompt.slice(0, 1000)}\`\`\``)
+				.addFields(
+					{ name: 'Idea original', value: idea, inline: true },
+					{ name: 'Estilo', value: estilo, inline: true }
+				)
+				.setColor(0x9b59b6)
+				.setFooter({ text: 'Copia el prompt y úsalo en Midjourney, DALL-E o SD' });
+				
+			await interaction.editReply({ embeds: [embed] });
+			
+		} catch (error) {
+			console.error(error);
+			await interaction.editReply("No pude imaginar eso ahora 😵‍💫 Intenta de nuevo.");
+		}
+	},
+};
