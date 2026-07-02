@@ -20,7 +20,7 @@ const client = new Client({
 // 2. CONFIGURACIÓN DE IA (GROQ)
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// 3. CARGADOR DE COMANDOS (Soporta subcarpetas)
+// 3. CARGADOR DE COMANDOS (Soporta tus subcarpetas como 'utilidad')
 client.commands = new Collection();
 const foldersPath = path.join(__dirname, 'commands');
 
@@ -46,36 +46,11 @@ client.once('ready', () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
 });
 
-// 5. EVENTO: LECTURA DE MENSAJES (IA Y VERIFICACIÓN MANUAL CORREGIDA)
+// 5. EVENTO: LECTURA DE MENSAJES (Exclusivo para hablar con la IA de Groq)
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
-    // Ejecución limpia del Setup
-    if (message.content === '-setup') {
-        if (!message.member?.permissions.has('Administrator')) return;
-
-        const embed = new EmbedBuilder()
-            .setTitle('🛡️ Verificación de Seguridad')
-            .setDescription('Pulsa el botón de abajo para obtener acceso al servidor.')
-            .setColor('#0099ff');
-
-        const row = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId('verify')
-                .setLabel('Verificarme')
-                .setStyle(ButtonStyle.Success)
-        );
-
-        try {
-            await message.channel.send({ embeds: [embed], components: [row] });
-            // Eliminamos el delete problemático para evitar conflictos de promesas en Render
-        } catch (err) {
-            console.error("Error al enviar el setup:", err);
-        }
-        return; // Terminamos por completo la ejecución aquí
-    }
-
-    // Interacción con la IA de Groq
+    // Si mencionan al bot o es un mensaje privado, responde la IA
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
@@ -97,9 +72,10 @@ client.on('messageCreate', async (message) => {
     }
 });
 
-// 6. EVENTO: INTERACCIONES (COMANDOS SLASH Y BOTONES)
+// 6. EVENTO: INTERACCIONES (Redirige el control a tus archivos en la carpeta commands)
 client.on('interactionCreate', async (interaction) => {
     try {
+        // Ejecuta los Comandos de Barra (/setup, etc.) cargados desde commands/utilidad/
         if (interaction.isChatInputCommand()) {
             const command = client.commands.get(interaction.commandName);
             if (!command) return;
@@ -107,28 +83,12 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // B) Botón de Verificación Corregido Definitivamente
-        if (interaction.isButton() && interaction.customId === 'verify') {
-            if (!interaction.guild) return; 
-
-            const roleId = '1507921520423600239'; 
-            const role = interaction.guild.roles.cache.get(roleId);
-
-            if (!role) {
-                return await interaction.reply({ content: '❌ Error interno: Rol no encontrado en este servidor.', ephemeral: true });
-            }
-
-            // Asignar el rol al miembro
-            await interaction.member.roles.add(role);
-            
-            // Respuesta efímera directa e instantánea
-            return await interaction.reply({ content: '✅ ¡Acceso concedido! Bienvenido al servidor.', ephemeral: true });
-        }
+        // Si usas un colector de componentes o manejas el botón directamente dentro 
+        // del archivo de tu comando interno, dejamos este espacio vacío aquí.
+        // ¡Esto evita el conflicto de doble respuesta y arregla el "Interacción fallida"!
+        
     } catch (error) {
         console.error("❌ Error en interacción:", error);
-        if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ Ocurrió un error. Asegúrate de que el rol de mi bot esté MÁS ARRIBA que el rol de los usuarios.', ephemeral: true }).catch(() => {});
-        }
     }
 });
 
