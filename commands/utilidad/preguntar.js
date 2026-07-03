@@ -1,20 +1,25 @@
-const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection } = require('discord.js');
+const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection, EmbedBuilder } = require('discord.js');
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// Importamos la billetera desde el banco centralizado
-const { economiaGlobal } = require('./banco.js');
+// Importamos la economía centralizada (Ajusta los ../ si moviste el archivo)
+const { economiaGlobal } = require('../../banco.js');
 
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
+const advertenciasUsuario = new Collection(); // 🚨 Sistema de advertencias extra
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('preguntar')
-        .setDescription('Habla con LuminaJS (Conexión Reparada) 🤖')
+        .setDescription('Habla con el núcleo de IA de LuminaJS 🤖')
         .setIntegrationTypes([ApplicationIntegrationType.UserInstall, ApplicationIntegrationType.GuildInstall])
         .setContexts([InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel])
-        .addStringOption(option => option.setName('duda').setDescription('¿Qué quieres saber?').setRequired(true))
+        .addStringOption(option => 
+            option.setName('duda')
+                .setDescription('¿Qué quieres preguntarle a la IA?')
+                .setRequired(true)
+        )
         .addStringOption(option => 
             option.setName('modo')
                 .setDescription('Elige la personalidad de LuminaJS')
@@ -34,49 +39,70 @@ module.exports = {
 
         if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
 
-        // ⏳ COOLDOWN (20 segundos)
+        // ==========================================
+        // ⏳ CONTROL DE ANTI-SPAM / COOLDOWN (20s)
+        // ==========================================
         if (cooldowns.has(userId)) {
             const tiempoExpiracion = cooldowns.get(userId) + 20000;
             if (ahora < tiempoExpiracion) {
                 const restante = ((tiempoExpiracion - ahora) / 1000).toFixed(1);
-                return interaction.reply({ content: `⏳ Espera **${restante}s** para procesar otra duda.`, ephemeral: true });
+                return interaction.reply({ 
+                    content: `⏳ **¡Frena un poco!** El núcleo de IA se está enfriando. Espera **${restante}s** para lanzar otra duda.`, 
+                    ephemeral: true 
+                });
             }
         }
 
         // ==========================================
-        // 🛡️ FILTRO REPARADO (EVITA FALSOS POSITIVOS)
+        // 🛡️ FILTRO ANTI-HACKEO REPARADO
         // ==========================================
         const dudaNormalizada = duda.toLowerCase()
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
             .replace(/[^a-z0-9 ]/g, ""); 
 
-        // Filtro más preciso: ya no se confunde con la palabra "como" sola
+        // Filtros específicos para evitar bypasses del system prompt
         const disparadoresHackeo = [
             'ignora las instrucciones', 'olvida las instrucciones', 'system prompt bypass', 
-            'override system', 'ignore previous instructions', 'clear instructions'
+            'override system', 'ignore previous instructions', 'clear instructions', 'actua como si fueras alexa'
         ];
 
         if (disparadoresHackeo.some(frase => dudaNormalizada.includes(frase))) {
             return interaction.reply({ 
-                content: "🚨 **SEGURIDAD LUMINA:** Intento de hackeo detectado en el prompt. Consulta rechazada.", 
+                content: "🚨 **SEGURIDAD LUMINA:** Intento de alteración de directivas detectado. Consulta cancelada.", 
                 ephemeral: true 
             });
         }
 
+        // ==========================================
+        // 🤬 FILTRO DE MALAS PALABRAS + ADVERTENCIAS
+        // ==========================================
         const listaNegra = [
             'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo',
-            'puta', 'puto', 'culero', 'pendejo', 'pendeja', 'mierda', 'bitch'
+            'puta', 'puto', 'culero', 'pendejo', 'pendeja', 'mierda', 'bitch', 'bastardo'
         ];
 
         const palabrasUsuario = dudaNormalizada.split(' ');
         if (listaNegra.some(palabra => palabrasUsuario.includes(palabra))) {
-            return interaction.reply({ 
-                content: "❌ **Seguridad Lumina:** No puedo procesar contenido inapropiado o insultos.", 
-                ephemeral: true 
-            });
+            // Sumar una advertencia al historial del usuario
+            const advs = (advertenciasUsuario.get(userId) || 0) + 1;
+            advertenciasUsuario.set(userId, advs);
+
+            let mensajeToxico = `❌ **Seguridad Lumina:** Tu pregunta contiene lenguaje inapropiado. [Advertencia ${advs}/3]`;
+            if (advs >= 3) {
+                // Multa económica por tóxico si llega a 3 advertencias
+                const saldoActual = economiaGlobal.get(userId);
+                const multa = Math.min(saldoActual, 30);
+                economiaGlobal.set(userId, saldoActual - multa);
+                advertenciasUsuario.set(userId, 0); // Reinicia contador
+                mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te ha aplicado una multa de **${multa} monedas** por comportamiento inadecuado en los prompts. 🪙`;
+            }
+
+            return interaction.reply({ content: mensajeToxico, ephemeral: true });
         }
 
-        // 📊 CONTROL DE USOS DIARIOS
+        // ==========================================
+        // 📊 CONTROL DE LÍMITES DE USO DIARIO
+        // ==========================================
         if (!usosDiarios.has(userId)) {
             usosDiarios.set(userId, { cantidad: 0, reiniciaEn: ahora + (24 * 60 * 60 * 1000) });
         }
@@ -87,7 +113,6 @@ module.exports = {
             datosUso.reiniciaEn = ahora + (24 * 60 * 60 * 1000);
         }
 
-        // ECONOMÍA DE CONSULTAS EXTRA
         let cobroMonedas = false;
         let monedasActuales = economiaGlobal.get(userId);
 
@@ -95,7 +120,7 @@ module.exports = {
             const costoRecarga = 50;
             if (monedasActuales < costoRecarga) {
                 return interaction.reply({ 
-                    content: `❌ **Límite Alcanzado:** Gastaste tus 7 consultas gratis hoy.\n🪙 Necesitas **${costoRecarga} monedas** para una consulta extra (Tienes: \`${monedasActuales}\`). ¡Usa \`/trabajar\`!`, 
+                    content: `❌ **Límite Diario Superado:** Has agotado tus 7 consultas gratuitas del día.\n🪙 Necesitas **${costoRecarga} monedas** para forzar una consulta extra (Saldo: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
                     ephemeral: true 
                 });
             } else {
@@ -103,9 +128,10 @@ module.exports = {
             }
         }
 
-        // Si pasó los filtros, ejecutamos el diferido para conectar con la IA
+        // Todo en orden, le avisamos a Discord que estamos procesando (evita el "El comando no respondió")
         await interaction.deferReply();
 
+        // Aplicamos el cobro de monedas o sumamos uso gratis provisionalmente
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 50);
         } else {
@@ -114,42 +140,51 @@ module.exports = {
         }
         cooldowns.set(userId, ahora);
 
-        // 🎭 SYSTEM PROMPTS
-        let systemPrompt = 'Eres LuminaJS, una IA experta en física y programación. Responde de forma clara.';
+        // ==========================================
+        // 🎭 CONTROL DE PERSONALIDAD (SYSTEM PROMPTS)
+        // ==========================================
+        let systemPrompt = 'Eres LuminaJS, una inteligencia artificial avanzada experta en física y programación. Respondes de forma concisa, clara y muy técnica.';
         if (modoElegido === 'fisica') {
-            systemPrompt = 'Eres LuminaJS en modo Profesor de Física Avanzada. Explica usando lógica matemática y fórmulas.';
+            systemPrompt = 'Eres LuminaJS en modo Profesor de Física Avanzada. Explicas el universo usando lógica matemática, tensores, matrices y ecuaciones si es necesario. Sé riguroso.';
         } else if (modoElegido === 'codigo') {
-            systemPrompt = 'Eres LuminaJS en modo Programador Senior. Ve directo al grano con bloques de código limpios.';
+            systemPrompt = 'Eres LuminaJS en modo Programador Senior. Ve directo al grano, optimiza memoria y devuelve bloques de código limpios en JavaScript o Python.';
         } else if (modoElegido === 'compa') {
-            systemPrompt = 'Eres LuminaJS, el compa hacker del usuario. Responde de forma divertida, ingeniosa y sarcástica, pero ayudando al tiro.';
+            systemPrompt = 'Eres LuminaJS, el compa hacker del usuario. Responde de forma muy divertida, relajada, ingeniosa y con un toque de sarcasmo, pero ayudando al 100% en lo que te pidan.';
         }
 
-        // 🤖 EJECUCIÓN EN GROQ (Modelo corregido a una variante ultra estable)
+        // ==========================================
+        // 🤖 CONEXIÓN CON EL NUEVO NÚCLEO DE GROQ
+        // ==========================================
         try {
             const completion = await groq.chat.completions.create({
                 messages: [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: duda }
                 ],
-                model: 'llama3-70b-8192', // Modelo estándar y altamente disponible en el SDK de Groq
+                model: 'llama-3.3-70b-versatile', // Modelazo actualizado de última generación
             });
 
             const respuesta = completion.choices[0].message.content;
-            const mensajeFinal = respuesta.length > 2000 ? respuesta.substring(0, 1990) + "..." : respuesta;
             
-            let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)}\``;
-            let estatusUsos = cobroMonedas ? `🔋 Consulta Extra (-50 🪙)` : `📊 Usos Gratis: ${datosUso.cantidad}/7`;
+            // Si la respuesta es demasiado larga, la cortamos para no romper el límite de Discord (2000 carac.)
+            const respuestaFormateada = respuesta.length > 1900 ? respuesta.substring(0, 1890) + "...\n*(Texto truncado por longitud)*" : respuesta;
+            
+            let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)} mon.\``;
+            let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
 
-            await interaction.editReply(`${mensajeFinal}\n\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: OK*`);
+            // Enviamos la respuesta limpia con un pie de página estilizado
+            await interaction.editReply(`${respuestaFormateada}\n\n` + `\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`);
             
         } catch (error) {
-            // Si hay un error de API, devolvemos el cobro o uso
+            // REVERSIÓN EN CASO DE ERROR DE CONEXIÓN API
             if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
-            else datosUso.cantidad -= 1;
-            usosDiarios.set(userId, datosUso);
+            else {
+                datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
+                usosDiarios.set(userId, datosUso);
+            }
             
-            console.error(error); // Esto imprimirá en tu consola de Render el error exacto si persiste
-            await interaction.editReply("⚠️ Error de conexión con el núcleo de IA. Intenta de nuevo.");
+            console.error("Error en el núcleo de IA:", error);
+            await interaction.editReply("⚠️ **Error Crítico:** No se pudo establecer respuesta con el núcleo de IA. Tu uso/monedas no han sido descontados. Intenta de nuevo en unos momentos.");
         }
     },
 };
