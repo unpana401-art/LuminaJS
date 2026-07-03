@@ -2,7 +2,7 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType,
 const path = require('path');
 
 // ==========================================
-// 🛡️ IMPORTACIÓN CON FUNCIÓN DE GUARDADO PERMANENTE
+// 🛡️ IMPORTACIÓN ABSOLUTA CON LA FUNCIÓN DE GUARDADO CENTRAL
 // ==========================================
 const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
 
@@ -49,7 +49,7 @@ module.exports = {
         const estiloElegido = interaction.options.getString('estilo') || 'defecto';
         const formatoElegido = interaction.options.getString('formato') || '11';
 
-        // Inicializar billetera en el banco permanente si es nuevo
+        // 🪙 Inicializar billetera si el usuario es nuevo en el banco unificado
         if (!economiaGlobal.has(userId)) {
             economiaGlobal.set(userId, 0);
             guardarBanco();
@@ -62,7 +62,10 @@ module.exports = {
             const tiempoExpiracion = cooldownsImagine.get(userId) + 30000;
             if (ahora < tiempoExpiracion) {
                 const restante = ((tiempoExpiracion - ahora) / 1000).toFixed(0);
-                return interaction.reply({ content: `⏳ **Foco!** Espera **${restante}s** para procesar otra imagen.`, ephemeral: true });
+                return interaction.reply({ 
+                    content: `⏳ **¡Foco!** Tu GPU virtual se está enfriando. Espera **${restante}s** para procesar otra imagen.`, 
+                    ephemeral: true 
+                });
             }
         }
 
@@ -70,13 +73,16 @@ module.exports = {
         // 🤬 FILTRO BÁSICO ANTI-ANTOJADOS (NSFW)
         // ==========================================
         const promptFiltro = promptUsuario.toLowerCase();
-        const nsfwWords = ['porno', 'porn', 'hentai', 'naked', 'sex', 'xxx', 'semen', 'pene', 'tits', 'boobs'];
+        const nsfwWords = ['porno', 'porn', 'hentai', 'naked', 'sex', 'xxx', 'semen', 'pene', 'tits', 'boobs', 'culito', 'teta'];
         if (nsfwWords.some(word => promptFiltro.includes(word))) {
-            return interaction.reply({ content: '🚨 **Seguridad Lumina:** Términos restringidos detectados. Generación cancelada.', ephemeral: true });
+            return interaction.reply({ 
+                content: '🚨 **SEGURIDAD LUMINA:** Términos restringidos o inapropiados detectados. Generación cancelada.', 
+                ephemeral: true 
+            });
         }
 
         // ==========================================
-        // 📊 CONTROL DE USOS DIARIOS
+        // 📊 CONTROL DE USOS DIARIOS GRATIS vs PREMIUM
         // ==========================================
         if (!usosImagineDiarios.has(userId)) {
             usosImagineDiarios.set(userId, { cantidad: 0, reiniciaEn: ahora + (24 * 60 * 60 * 1000) });
@@ -89,23 +95,26 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId) || 0;
+        let monedasActuales = economiaGlobal.get(userId) || 0; // LECTURA DIRECTA DE LA PERSISTENCIA CENTRAL
 
         if (datosUso.cantidad >= 5) {
             const costoImagenExtra = 75; 
             if (monedasActuales < costoImagenExtra) {
-                return interaction.reply({ content: `❌ Agotaste tus 5 diseños gratis. Necesitas **75 monedas** (Tienes: \`${monedasActuales}\`).`, ephemeral: true });
+                return interaction.reply({ 
+                    content: `❌ **Límite Alcanzado:** Agotaste tus 5 diseños gratuitos del día.\n🪙 Necesitas **75 monedas** para generar otra imagen (Saldo en Billetera: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
+                    ephemeral: true 
+                });
             } else {
                 cobroMonedas = true;
             }
         }
 
-        // Defer Reply para evitar errores de Discord mientras carga
+        // Defer Reply para darle tiempo a la API externa de renderizar
         await interaction.deferReply();
 
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 75);
-            guardarBanco(); // 💾 Guardar cobro en JSON
+            guardarBanco(); // 💾 Registra el cobro premium directo en el disco centralizado
         } else {
             datosUso.cantidad += 1;
             usosImagineDiarios.set(userId, datosUso);
@@ -113,29 +122,29 @@ module.exports = {
         cooldownsImagine.set(userId, ahora);
 
         // ==========================================
-        // 🔮 INYECTOR DE PROMPTS Y ESTILOS
+        // 🔮 INYECTOR DE PROMPTS AVANZADOS Y ESTILOS
         // ==========================================
         let promptFinal = promptUsuario;
-        if (estiloElegido === 'anime') promptFinal += ", anime digital artwork, colorful, masterpiece";
-        if (estiloElegido === 'cyberpunk') promptFinal += ", cyberpunk concept art, bright neon reflections";
-        if (estiloElegido === 'realistic') promptFinal += ", highly detailed photographic style, cinematic, 8k raw photo";
-        if (estiloElegido === '3d') promptFinal += ", blocky 3d render, voxel game style art";
+        if (estiloElegido === 'anime') promptFinal += ", anime digital artwork, colorful, anime aesthetic, masterpiece, highly detailed";
+        if (estiloElegido === 'cyberpunk') promptFinal += ", cyberpunk concept art, bright neon reflections, futuristic city, highly detailed, blade runner style";
+        if (estiloElegido === 'realistic') promptFinal += ", highly detailed photographic style, cinematic lighting, 8k raw photo, realistic textures, hyperrealistic";
+        if (estiloElegido === '3d') promptFinal += ", blocky 3d render style, voxel game graphics, isometric stylized voxel art, gaming design";
 
-        // 📐 Resoluciones ultra-compatibles
+        // 📐 Ajustes de Resolución según formato elegido
         let width = 1024;
         let height = 1024;
         if (formatoElegido === '169') { width = 1024; height = 576; }
         if (formatoElegido === '916') { width = 576; height = 1024; }
 
-        const semillaAlAzar = Math.floor(Math.random() * 99999); 
+        const semillaAlAzar = Math.floor(Math.random() * 999999); 
         
         // ==========================================
-        // 🛠️ MECANISMO DE RESPALDO AUTOMÁTICO (Fallback)
+        // 🛠️ MOTOR DE GENERACIÓN FLUX CON RESPALDO (Fallback)
         // ==========================================
-        // URL Primaria con motor FLUX integrado
+        // URL de Motor Primario (FLUX)
         const urlFlux = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nologo=true&private=true&enhance=false&model=flux`;
         
-        // URL de Respaldo por si Flux se colapsa
+        // URL de Motor Secundario (TURBO por si Flux se satura)
         const urlTurbo = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nologo=true&private=true&enhance=false&model=turbo`;
 
         const saldoFinalBilletera = economiaGlobal.get(userId) || 0;
@@ -143,32 +152,33 @@ module.exports = {
         let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙)` : `📊 Diseños Hoy: ${datosUso.cantidad}/5`;
 
         const embed = new EmbedBuilder()
-            .setTitle('🖼️ [Ver Imagen Completa en Navegador]')
+            .setTitle('🖼️ [Ver Imagen Completa en el Navegador]')
             .setURL(urlFlux) 
-            .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo:** \`${estiloElegido.toUpperCase()}\``)
-            .setImage(urlFlux) // Intentamos con Flux primero
+            .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo Aplicado:** \`${estiloElegido.toUpperCase()}\``)
+            .setImage(urlFlux) // Intentamos cargar el motor primario Flux
             .setColor("#A020F0")
-            .setFooter({ text: `🎨 LuminaJS | ${estatusUsos} | ${estatusBilletera}` });
+            .setFooter({ text: `🎨 LuminaJS | ${estatusUsos} | ${estatusBilletera} | Motor: FLUX` });
 
         try {
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {
-            console.warn("⚠️ Error en motor Flux, activando fallback...");
-            // Protocolo de emergencia: Reintentamos el editReply inyectando el motor espejo Turbo
+            console.warn("⚠️ Fallo en el motor primario FLUX... Activando protocolo Fallback Turbo.");
+            
+            // Intento de rescate usando el motor espejo rápido (Turbo)
             try {
                 embed.setImage(urlTurbo);
-                embed.setFooter({ text: `🔄 [Modo Fallback Activo] | ${estatusUsos} | ${estatusBilletera}` });
+                embed.setFooter({ text: `🔄 [Modo Fallback Activo] | ${estatusUsos} | ${estatusBilletera} | Motor: TURBO` });
                 await interaction.editReply({ embeds: [embed] });
             } catch (failAll) {
-                // Si colapsa todo el backend externo, devolvemos el dinero
+                // Si todo el backend externo de Pollinations se cae, devolvemos las monedas/usos al usuario de inmediato
                 if (cobroMonedas) {
                     economiaGlobal.set(userId, monedasActuales);
                     guardarBanco();
                 } else {
                     datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
                 }
-                console.error("Error definitivo en Pollinations:", failAll);
-                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los servidores de diseño están saturados en este momento. Tu dinero está a salvo.");
+                console.error("Error definitivo en Pollinations AI:", failAll);
+                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los motores de diseño externos están completamente saturados en este momento. Tu saldo/uso ha sido restaurado con éxito.");
             }
         }
     }
