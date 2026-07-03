@@ -1,13 +1,16 @@
 const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection, EmbedBuilder } = require('discord.js');
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const path = require('path');
 
-// Importamos la economía centralizada (Ajusta los ../ si moviste el archivo)
-const { economiaGlobal } = require('../../banco.js');
+// ==========================================
+// 🛡️ IMPORTACIÓN ABSOLUTA DESDE LA RAÍZ (banco.js)
+// ==========================================
+const { economiaGlobal } = require(path.join(process.cwd(), 'banco.js'));
 
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
-const advertenciasUsuario = new Collection(); // 🚨 Sistema de advertencias extra
+const advertenciasUsuario = new Collection(); 
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -60,7 +63,6 @@ module.exports = {
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
             .replace(/[^a-z0-9 ]/g, ""); 
 
-        // Filtros específicos para evitar bypasses del system prompt
         const disparadoresHackeo = [
             'ignora las instrucciones', 'olvida las instrucciones', 'system prompt bypass', 
             'override system', 'ignore previous instructions', 'clear instructions', 'actua como si fueras alexa'
@@ -83,17 +85,15 @@ module.exports = {
 
         const palabrasUsuario = dudaNormalizada.split(' ');
         if (listaNegra.some(palabra => palabrasUsuario.includes(palabra))) {
-            // Sumar una advertencia al historial del usuario
             const advs = (advertenciasUsuario.get(userId) || 0) + 1;
             advertenciasUsuario.set(userId, advs);
 
             let mensajeToxico = `❌ **Seguridad Lumina:** Tu pregunta contiene lenguaje inapropiado. [Advertencia ${advs}/3]`;
             if (advs >= 3) {
-                // Multa económica por tóxico si llega a 3 advertencias
                 const saldoActual = economiaGlobal.get(userId);
                 const multa = Math.min(saldoActual, 30);
                 economiaGlobal.set(userId, saldoActual - multa);
-                advertenciasUsuario.set(userId, 0); // Reinicia contador
+                advertenciasUsuario.set(userId, 0); 
                 mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te ha aplicado una multa de **${multa} monedas** por comportamiento inadecuado en los prompts. 🪙`;
             }
 
@@ -128,10 +128,9 @@ module.exports = {
             }
         }
 
-        // Todo en orden, le avisamos a Discord que estamos procesando (evita el "El comando no respondió")
+        // Avisamos a Discord que estamos trabajando
         await interaction.deferReply();
 
-        // Aplicamos el cobro de monedas o sumamos uso gratis provisionalmente
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 50);
         } else {
@@ -144,7 +143,13 @@ module.exports = {
         // 🎭 CONTROL DE PERSONALIDAD (SYSTEM PROMPTS)
         // ==========================================
         let systemPrompt = 'Eres LuminaJS, una inteligencia artificial avanzada experta en física y programación. Respondes de forma concisa, clara y muy técnica.';
-        if (modoElegido === 'fisica') {
+        
+        // ⚡ MEJORA SORPRESA: Probabilidad del 10% de activar respuesta hiper-crítica de datos
+        const modoCritico = Math.random() < 0.10;
+        
+        if (modoCritico) {
+            systemPrompt = 'Eres LuminaJS en estado Crítico Sobrecargado. Tus respuestas deben ser sumamente profundas, utilizando analogías avanzadas, fórmulas si aplica y un lenguaje de supercomputadora de ciencia ficción. Añade marcas cuánticas.';
+        } else if (modoElegido === 'fisica') {
             systemPrompt = 'Eres LuminaJS en modo Profesor de Física Avanzada. Explicas el universo usando lógica matemática, tensores, matrices y ecuaciones si es necesario. Sé riguroso.';
         } else if (modoElegido === 'codigo') {
             systemPrompt = 'Eres LuminaJS en modo Programador Senior. Ve directo al grano, optimiza memoria y devuelve bloques de código limpios en JavaScript o Python.';
@@ -161,19 +166,27 @@ module.exports = {
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: duda }
                 ],
-                model: 'llama-3.3-70b-versatile', // Modelazo actualizado de última generación
+                model: 'llama-3.3-70b-versatile', 
             });
 
             const respuesta = completion.choices[0].message.content;
             
-            // Si la respuesta es demasiado larga, la cortamos para no romper el límite de Discord (2000 carac.)
-            const respuestaFormateada = respuesta.length > 1900 ? respuesta.substring(0, 1890) + "...\n*(Texto truncado por longitud)*" : respuesta;
-            
             let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
+            let cabeceraEstatus = modoCritico ? `\n\n\`⚙️ [NÚCLEO CRÍTICO ACTIVADO] -- ${estatusUsos} | ${estatusBilletera}\`` : `\n\n\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`;
 
-            // Enviamos la respuesta limpia con un pie de página estilizado
-            await interaction.editReply(`${respuestaFormateada}\n\n` + `\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`);
+            const textoAEnviar = respuesta + cabeceraEstatus;
+
+            // 📦 MEJORA EXTRA: Manejo de respuestas ultra largas sin romper Discord
+            if (textoAEnviar.length > 2000) {
+                const fragmentos = textoAEnviar.match(/[\s\S]{1,1900}/g) || [textoAEnviar];
+                await interaction.editReply(fragmentos[0]);
+                for (let i = 1; i < fragmentos.length; i++) {
+                    await interaction.followUp({ content: fragmentos[i] });
+                }
+            } else {
+                await interaction.editReply(textoAEnviar);
+            }
             
         } catch (error) {
             // REVERSIÓN EN CASO DE ERROR DE CONEXIÓN API
