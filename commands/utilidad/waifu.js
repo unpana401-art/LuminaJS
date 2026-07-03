@@ -70,4 +70,27 @@ module.exports = {
             });
         }
     },
-};
+};try {
+            // Usamos una URL directa que genera una imagen aleatoria al refrescar
+            // Esto evita errores de parseo de JSON y es mucho más ligero
+            const imageUrl = `https://nekos.best/api/v2/neko?t=${Date.now()}`;
+
+            // Hacemos el fetch, pero esta vez solo pedimos el JSON para sacar la URL correctamente
+            const response = await fetch(imageUrl);
+            const data = await response.json();
+            const finalUrl = data.results[0].url;
+
+            const embed = new EmbedBuilder()
+                .setTitle(`✨ Aquí tienes tu imagen: ${categoria}`)
+                .setImage(finalUrl)
+                .setColor('#FF69B4')
+                .setFooter({ text: 'LuminaJS Fun Core' });
+
+            await interaction.editReply({ embeds: [embed] });
+
+        } catch (error) {
+            console.error('Error:', error);
+            await interaction.editReply({ 
+                content: '❌ F, el servidor de anime está ocupado. Intenta en 10 segundos, ¡no desesperes! ✌️', 
+            });
+        }
