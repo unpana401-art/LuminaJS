@@ -2,9 +2,9 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType,
 const path = require('path');
 
 // ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA DESDE LA RAÍZ (banco.js)
+// 🛡️ IMPORTACIÓN CON FUNCIÓN DE GUARDADO PERMANENTE
 // ==========================================
-const { economiaGlobal } = require(path.join(process.cwd(), 'banco.js'));
+const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
 
 const cooldownsImagine = new Collection();
 const usosImagineDiarios = new Collection();
@@ -40,17 +40,6 @@ module.exports = {
                     { name: '🖥️ Horizontal (16:9) - Fondo de PC', value: '169' },
                     { name: '📱 Vertical (9:16) - Fondo de Celular', value: '916' }
                 )
-        )
-        .addStringOption(option =>
-            option.setName('iluminacion')
-                .setDescription('Elige la atmósfera de luz para el lienzo')
-                .setRequired(false)
-                .addChoices(
-                    { name: '🌅 Hora Dorada (Golden Hour / Sunset)', value: 'golden' },
-                    { name: '🩻 Luz Cinematográfica Oscura / Misterio', value: 'dark' },
-                    { name: '🔮 Luces de Neón Cyber/Synthwave', value: 'neon' },
-                    { name: '☀️ Luz Natural de Estudio Súper Limpia', value: 'studio' }
-                )
         ),
 
     async execute(interaction) {
@@ -59,10 +48,12 @@ module.exports = {
         const promptUsuario = interaction.options.getString('prompt');
         const estiloElegido = interaction.options.getString('estilo') || 'defecto';
         const formatoElegido = interaction.options.getString('formato') || '11';
-        const ilumElegida = interaction.options.getString('iluminacion') || 'defecto';
 
-        // Inicializar billetera si entra por primera vez
-        if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
+        // Inicializar billetera en el banco permanente si es nuevo
+        if (!economiaGlobal.has(userId)) {
+            economiaGlobal.set(userId, 0);
+            guardarBanco();
+        }
 
         // ==========================================
         // ⏳ COOLDOWN INTEGRADO (30 segundos)
@@ -71,23 +62,17 @@ module.exports = {
             const tiempoExpiracion = cooldownsImagine.get(userId) + 30000;
             if (ahora < tiempoExpiracion) {
                 const restante = ((tiempoExpiracion - ahora) / 1000).toFixed(0);
-                return interaction.reply({ 
-                    content: `⏳ **Generador sobrecalentado:** Espera **${restante}s** para procesar otra imagen.`, 
-                    ephemeral: true 
-                });
+                return interaction.reply({ content: `⏳ **Foco!** Espera **${restante}s** para procesar otra imagen.`, ephemeral: true });
             }
         }
 
         // ==========================================
-        // 🤬 FILTRO BÁSICO ANTI-ANTOJADOS EN IMÁGENES
+        // 🤬 FILTRO BÁSICO ANTI-ANTOJADOS (NSFW)
         // ==========================================
         const promptFiltro = promptUsuario.toLowerCase();
-        const nsfwWords = ['porno', 'porn', 'hentai', 'naked', 'desnuda', 'desnudo', 'sex', 'xxx', 'semen', 'pene', 'tits', 'boobs'];
+        const nsfwWords = ['porno', 'porn', 'hentai', 'naked', 'sex', 'xxx', 'semen', 'pene', 'tits', 'boobs'];
         if (nsfwWords.some(word => promptFiltro.includes(word))) {
-            return interaction.reply({
-                content: '🚨 **Seguridad Lumina:** Se detectaron términos restringidos en el prompt de arte. Generación cancelada.',
-                ephemeral: true
-            });
+            return interaction.reply({ content: '🚨 **Seguridad Lumina:** Términos restringidos detectados. Generación cancelada.', ephemeral: true });
         }
 
         // ==========================================
@@ -104,24 +89,23 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId); // 🛠️ CORREGIDO EL ENREDO DE VARIABLES VARIABLES
+        let monedasActuales = economiaGlobal.get(userId) || 0;
 
         if (datosUso.cantidad >= 5) {
             const costoImagenExtra = 75; 
             if (monedasActuales < costoImagenExtra) {
-                return interaction.reply({ 
-                    content: `❌ **Límite de Arte Alcanzado:** Agotaste tus 5 imágenes gratis de hoy.\n🪙 Necesitas **${costoImagenExtra} monedas** para revelar una imagen extra (Tienes: \`${monedasActuales}\`). ¡Chambea en \`/trabajar\`!`, 
-                    ephemeral: true 
-                });
+                return interaction.reply({ content: `❌ Agotaste tus 5 diseños gratis. Necesitas **75 monedas** (Tienes: \`${monedasActuales}\`).`, ephemeral: true });
             } else {
                 cobroMonedas = true;
             }
         }
 
+        // Defer Reply para evitar errores de Discord mientras carga
         await interaction.deferReply();
 
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 75);
+            guardarBanco(); // 💾 Guardar cobro en JSON
         } else {
             datosUso.cantidad += 1;
             usosImagineDiarios.set(userId, datosUso);
@@ -129,61 +113,63 @@ module.exports = {
         cooldownsImagine.set(userId, ahora);
 
         // ==========================================
-        // 🔮 CONSTRUCCIÓN DEL PROMPT Y PARÁMETROS
+        // 🔮 INYECTOR DE PROMPTS Y ESTILOS
         // ==========================================
         let promptFinal = promptUsuario;
+        if (estiloElegido === 'anime') promptFinal += ", anime digital artwork, colorful, masterpiece";
+        if (estiloElegido === 'cyberpunk') promptFinal += ", cyberpunk concept art, bright neon reflections";
+        if (estiloElegido === 'realistic') promptFinal += ", highly detailed photographic style, cinematic, 8k raw photo";
+        if (estiloElegido === '3d') promptFinal += ", blocky 3d render, voxel game style art";
 
-        if (estiloElegido === 'anime') promptFinal += ", anime style, illustration, masterpiece";
-        if (estiloElegido === 'cyberpunk') promptFinal += ", cyberpunk aesthetic, neon lights";
-        if (estiloElegido === 'realistic') promptFinal += ", cinematic photograph, hyperrealistic, 8k";
-        if (estiloElegido === '3d') promptFinal += ", 3d render, blocky voxel style";
-
-        if (ilumElegida === 'golden') promptFinal += ", golden hour lighting";
-        if (ilumElegida === 'dark') promptFinal += ", dark moody shadows";
-        if (ilumElegida === 'neon') promptFinal += ", vibrant neon glow";
-        if (ilumElegida === 'studio') promptFinal += ", bright studio light";
-
-        // 📏 Resoluciones Ultra-Compatibles
+        // 📐 Resoluciones ultra-compatibles
         let width = 1024;
         let height = 1024;
-
         if (formatoElegido === '169') { width = 1024; height = 576; }
         if (formatoElegido === '916') { width = 576; height = 1024; }
 
-        const semillaAlAzar = Math.floor(Math.random() * 999999); 
+        const semillaAlAzar = Math.floor(Math.random() * 99999); 
         
         // ==========================================
-        // 🛠️ URL REESTRUCTURADA CON SOPORTE COMPLETO FLUX
+        // 🛠️ MECANISMO DE RESPALDO AUTOMÁTICO (Fallback)
         // ==========================================
-        const urlLimpia = `https://image.pollinations.ai/p/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nofeed=true&nologo=true&model=flux`;
+        // URL Primaria con motor FLUX integrado
+        const urlFlux = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nologo=true&private=true&enhance=false&model=flux`;
+        
+        // URL de Respaldo por si Flux se colapsa
+        const urlTurbo = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nologo=true&private=true&enhance=false&model=turbo`;
 
-        // ==========================================
-        // 📊 CONSTRUCCIÓN DEL EMBED CON ACTUALIZACIÓN REAL
-        // ==========================================
-        // Volvemos a extraer el valor después del posible cobro de 75 monedas
         const saldoFinalBilletera = economiaGlobal.get(userId) || 0;
-        
         let estatusBilletera = `🪙 Billetera: \`${saldoFinalBilletera} mon.\``;
         let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙)` : `📊 Diseños Hoy: ${datosUso.cantidad}/5`;
 
         const embed = new EmbedBuilder()
-            .setTitle('✨ Haz clic aquí para descargar tu imagen si no carga en el recuadro')
-            .setURL(urlLimpia) 
-            .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo:** \`${estiloElegido.toUpperCase()}\` | **Formato:** \`${formatoElegido}\``)
-            .setImage(urlLimpia)
+            .setTitle('🖼️ [Ver Imagen Completa en Navegador]')
+            .setURL(urlFlux) 
+            .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo:** \`${estiloElegido.toUpperCase()}\``)
+            .setImage(urlFlux) // Intentamos con Flux primero
             .setColor("#A020F0")
-            .setFooter({ text: `🎨 Lienzo procesado con éxito | ${estatusUsos} | ${estatusBilletera}` });
+            .setFooter({ text: `🎨 LuminaJS | ${estatusUsos} | ${estatusBilletera}` });
 
         try {
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {
-            // Reversión limpia en caso de crash masivo
-            if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
-            else datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
-            usosImagineDiarios.set(userId, datosUso);
-            
-            console.error("Error en Pollinations:", error);
-            await interaction.editReply("⚠️ Los servidores de arte están demasiado saturados. Intenta de nuevo en unos minutos.");
+            console.warn("⚠️ Error en motor Flux, activando fallback...");
+            // Protocolo de emergencia: Reintentamos el editReply inyectando el motor espejo Turbo
+            try {
+                embed.setImage(urlTurbo);
+                embed.setFooter({ text: `🔄 [Modo Fallback Activo] | ${estatusUsos} | ${estatusBilletera}` });
+                await interaction.editReply({ embeds: [embed] });
+            } catch (failAll) {
+                // Si colapsa todo el backend externo, devolvemos el dinero
+                if (cobroMonedas) {
+                    economiaGlobal.set(userId, monedasActuales);
+                    guardarBanco();
+                } else {
+                    datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
+                }
+                console.error("Error definitivo en Pollinations:", failAll);
+                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los servidores de diseño están saturados en este momento. Tu dinero está a salvo.");
+            }
         }
     }
 };
