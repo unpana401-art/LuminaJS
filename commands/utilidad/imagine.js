@@ -1,20 +1,23 @@
 const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, Collection } = require('discord.js');
-const { GoogleGenAI } = require('@google/generative-ai');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-const ai = new GoogleGenAI(process.env.GEMINI_API_KEY);
+// Inicialización corregida
+const ai = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-// Colecciones en memoria para guardar los tiempos y usos de los usuarios
 const cooldowns = new Collection();
 const dailyLimits = new Collection();
 
-// --- CONFIGURACIÓN DE LÍMITES ---
-const DAILY_MAX = 5; // Cuántas imágenes puede pedir un usuario al día
-const COOLDOWN_SECONDS = 10; // Segundos de espera entre cada comando
+// --- CONFIGURACIÓN ---
+const DAILY_MAX = 5;
+const COOLDOWN_SECONDS = 10;
+
+// Filtro básico de palabras inapropiadas (puedes agregar las que quieras aquí)
+const forbiddenWords = ['nsfw', 'gore', 'sangre', 'desnudo', 'violencia', 'Rule 34', '+18', 'porno'];
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('imagine')
-        .setDescription('Genera una imagen con IA (Límite diario y espera de 10s)')
+        .setDescription('Genera una imagen con IA de forma segura')
         .addStringOption(option =>
             option.setName('prompt')
                 .setDescription('¿Qué quieres que imagine Lumina?')
@@ -24,51 +27,57 @@ module.exports = {
     async execute(interaction) {
         const userId = interaction.user.id;
         const now = Date.now();
+        const prompt = interaction.options.getString('prompt').toLowerCase(); // Lo pasamos a minúsculas para revisar
 
-        // --- 1. LÓGICA DE COOLDOWN (10 SEGUNDOS) ---
+        // --- 1. FILTRO DE PALABRAS PROHIBIDAS ---
+        const containsForbidden = forbiddenWords.some(word => prompt.includes(word));
+        if (containsForbidden) {
+             return interaction.reply({ 
+                 content: '🚨 ¡Oye, oye, más despacio cerebrito! Lumina no genera imágenes raras o inapropiadas. Intenta con algo familiar ✌️', 
+                 ephemeral: true 
+             });
+        }
+
+        // --- 2. LÓGICA DE COOLDOWN (10 SEGUNDOS) ---
         if (cooldowns.has(userId)) {
             const expirationTime = cooldowns.get(userId) + (COOLDOWN_SECONDS * 1000);
             if (now < expirationTime) {
                 const timeLeft = ((expirationTime - now) / 1000).toFixed(1);
                 return interaction.reply({ 
-                    content: `⏳ Aguanta, Lumina está procesando. Espera **${timeLeft} segundos** antes de volver a imaginar.`, 
+                    content: `⏳ Tranquilo viejo, LuminaJS está procesando. Espera **${timeLeft} segundos**.`, 
                     ephemeral: true 
                 });
             }
         }
 
-        // --- 2. LÓGICA DE LÍMITE DIARIO ---
-        // Obtenemos la fecha de hoy (ej. "2026-07-02") para saber cuándo resetear el contador
+        // --- 3. LÓGICA DE LÍMITE DIARIO ---
         const today = new Date().toISOString().split('T')[0]; 
         let userStats = dailyLimits.get(userId);
         
-        // Si el usuario no tiene registros o ya cambió de día, reseteamos a 0
         if (!userStats || userStats.date !== today) {
             userStats = { count: 0, date: today };
         }
 
-        // Verificamos si ya llegó a su límite
         if (userStats.count >= DAILY_MAX) {
             return interaction.reply({ 
-                content: `🛑 Límite alcanzado. Ya generaste tus **${DAILY_MAX} imágenes** de hoy. ¡Vuelve mañana!`, 
+                content: `🛑 Límite alcanzado. Ya generaste tus **${DAILY_MAX} imágenes** de hoy. ¡Intenta de nuevo mañana!`, 
                 ephemeral: true 
             });
         }
 
-        // --- PASÓ LOS LÍMITES, EMPEZAMOS A GENERAR ---
-        const prompt = interaction.options.getString('prompt');
+        // --- PASÓ LOS FILTROS, EMPEZAMOS A GENERAR ---
         await interaction.deferReply();
 
-        // Actualizamos los contadores ANTES de generar para evitar doble spam
         cooldowns.set(userId, now);
         userStats.count += 1;
         dailyLimits.set(userId, userStats);
 
         try {
+            // Usamos el modelo correcto de Google
             const model = ai.getGenerativeModel({ model: "imagen-3.0-generate-002" });
 
             const result = await model.generateImages({
-                prompt: prompt,
+                prompt: interaction.options.getString('prompt'), // Usamos el prompt original con mayúsculas/minúsculas
                 numberOfImages: 1,
                 outputMimeType: "image/jpeg",
                 aspectRatio: "1:1"
@@ -80,7 +89,7 @@ module.exports = {
 
             const embed = new EmbedBuilder()
                 .setTitle('✨ Lumina AI Imaginó:')
-                .setDescription(`**Prompt:** *${prompt}*\n\n📈 *Usos hoy: ${userStats.count}/${DAILY_MAX}*`)
+                .setDescription(`**Prompt:** *${interaction.options.getString('prompt')}*\n\n📈 *Usos hoy: ${userStats.count}/${DAILY_MAX}*`)
                 .setImage('attachment://lumina_imagine.jpg')
                 .setColor('#7289DA')
                 .setFooter({ text: 'LuminaJS Core' });
@@ -90,12 +99,18 @@ module.exports = {
         } catch (error) {
             console.error('Error en el comando imagine:', error);
             
-            // Si Google falla, le devolvemos su "ficha" al usuario para que no pierda su intento
             userStats.count -= 1;
             dailyLimits.set(userId, userStats);
 
+            // Verificamos si el error viene de los filtros internos de Google
+            if (error.message && error.message.includes("SAFETY")) {
+                 return interaction.editReply({ 
+                    content: '🛑 La Inteligencia Artificial de Google bloqueó tu prompt por seguridad. Intenta pedir algo más tranquilo.', 
+                });
+            }
+
             await interaction.editReply({ 
-                content: '❌ F, ocurrió un error intentando conectar con Google AI. Intenta con otro prompt.', 
+                content: '❌ Error de conexión con Google AI. Intenta de nuevo más tarde.', 
             });
         }
     },
