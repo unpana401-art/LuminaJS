@@ -2,13 +2,14 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType,
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// Inicializamos las colecciones en la memoria RAM
+// 🏦 IMPORTACIÓN CENTRALIZADA: Cargamos la billetera desde el archivo independiente
+// Nota: Cambia './banco.js' a '../banco.js' si este comando está dentro de una carpeta llamada "commands"
+const { economiaGlobal } = require('./banco.js');
+
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
-const economiaGlobal = new Collection();
 
 module.exports = {
-    // 1. Exportamos los datos del comando para Discord
     data: new SlashCommandBuilder()
         .setName('preguntar')
         .setDescription('Habla con LuminaJS (Blindado contra Hackeos) 🤖')
@@ -26,13 +27,13 @@ module.exports = {
                 )
         ),
 
-    // 2. Exportamos la función lógica que se ejecuta
     async execute(interaction) {
         const userId = interaction.user.id;
         const ahora = Date.now();
         const duda = interaction.options.getString('duda');
         const modoElegido = interaction.options.getString('modo') || 'defecto';
 
+        // Inicializamos al usuario en la billetera del banco si no existe
         if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
 
         // ⏳ COOLDOWN (20 segundos)
@@ -45,7 +46,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🛡️ FILTRO ANTI-HACKEO AND ANTI-GROSERÍAS
+        // 🛡️ FILTRO ANTI-HACKEO Y ANTI-GROSERÍAS
         // ==========================================
         const dudaNormalizada = duda.toLowerCase()
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
@@ -94,7 +95,6 @@ module.exports = {
         if (datosUso.cantidad >= 7) {
             const costoRecarga = 50;
             if (monedasActuales < costoRecarga) {
-                const horasRestantes = ((datosUso.reiniciaEn - ahora) / 1000 / 60 / 60).toFixed(1);
                 return interaction.reply({ 
                     content: `❌ **Límite Alcanzado:** Gastaste tus 7 consultas gratis.\n🪙 Necesitas **${costoRecarga} monedas** para una consulta extra (Tienes: \`${monedasActuales}\`). ¡Usa \`/trabajar\` para ganar más!`, 
                     ephemeral: true 
@@ -149,7 +149,4 @@ module.exports = {
             await interaction.editReply("⚠️ Error de conexión con el núcleo de IA.");
         }
     },
-
-    // 3. Exportamos la billetera compartida al mismo nivel para que 'trabajar.js' la lea bien
-    economiaGlobal: economiaGlobal
 };
