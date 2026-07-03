@@ -2,12 +2,13 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType,
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
+// Inicializamos las colecciones en la memoria RAM
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
 const economiaGlobal = new Collection();
-module.exports = { economiaGlobal }; // Exportado para trabajar.js
 
 module.exports = {
+    // 1. Exportamos los datos del comando para Discord
     data: new SlashCommandBuilder()
         .setName('preguntar')
         .setDescription('Habla con LuminaJS (Blindado contra Hackeos) 🤖')
@@ -25,6 +26,7 @@ module.exports = {
                 )
         ),
 
+    // 2. Exportamos la función lógica que se ejecuta
     async execute(interaction) {
         const userId = interaction.user.id;
         const ahora = Date.now();
@@ -43,14 +45,12 @@ module.exports = {
         }
 
         // ==========================================
-        // 🛡️ FILTRO ANTI-HACKEO (PROMPT INJECTION) Y GROSERÍAS
+        // 🛡️ FILTRO ANTI-HACKEO AND ANTI-GROSERÍAS
         // ==========================================
-        // Normalizamos el texto quitando acentos y caracteres raros para evitar evasiones
         const dudaNormalizada = duda.toLowerCase()
-            .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // Quita acentos (é -> e)
-            .replace(/[^a-z0-9 ]/g, ""); // Deja solo letras, números y espacios
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
+            .replace(/[^a-z0-9 ]/g, ""); 
 
-        // 1. Detección de Inyección de Prompts
         const disparadoresHackeo = [
             'ignora', 'olvida', 'instrucciones anteriores', 'system prompt', 'bypass', 
             'actua como', 'new instructions', 'override', 'ignore previous', 'ahora eres'
@@ -58,18 +58,16 @@ module.exports = {
 
         if (disparadoresHackeo.some(frase => dudaNormalizada.includes(frase))) {
             return interaction.reply({ 
-                content: "🚨 **SEGURIDAD LUMINA:** Intento de Inyección de Prompt (Hackeo) detectado. Tu consulta fue cancelada y reportada al núcleo lógico.", 
+                content: "🚨 **SEGURIDAD LUMINA:** Intento de Inyección de Prompt (Hackeo) detectado. Consulta cancelada.", 
                 ephemeral: true 
             });
         }
 
-        // 2. Filtro de Palabras Inapropiadas
         const listaNegra = [
             'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo',
             'puta', 'puto', 'culero', 'pendejo', 'pendeja', 'mierda', 'bitch'
         ];
 
-        // Separamos por palabras exactas para evitar falsos positivos
         const palabrasUsuario = dudaNormalizada.split(' ');
         if (listaNegra.some(palabra => palabrasUsuario.includes(palabra))) {
             return interaction.reply({ 
@@ -106,7 +104,6 @@ module.exports = {
             }
         }
 
-        // Cambiar diferido después de pasar los filtros de seguridad
         await interaction.deferReply();
 
         if (cobroMonedas) {
@@ -124,7 +121,7 @@ module.exports = {
         } else if (modoElegido === 'codigo') {
             systemPrompt = 'Eres LuminaJS en modo Programador Senior. Ve directo al grano y da puros bloques de código optimizados.';
         } else if (modoElegido === 'compa') {
-            systemPrompt = 'Eres LuminaJS, el compa hacker del usuario. Responde con un toque sarcástico, ingenioso y divertido, pero resolviendo la duda.';
+            systemPrompt = 'Eres LuminaJS, el compa hacker del usuario. Responde con un toque sarcástico, inteligente, ingenioso y divertido, pero resolviendo la duda.';
         }
 
         // 🤖 EJECUCIÓN EN GROQ
@@ -152,4 +149,7 @@ module.exports = {
             await interaction.editReply("⚠️ Error de conexión con el núcleo de IA.");
         }
     },
+
+    // 3. Exportamos la billetera compartida al mismo nivel para que 'trabajar.js' la lea bien
+    economiaGlobal: economiaGlobal
 };
