@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, Collection } = require('discord.js');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-// Inicialización corregida
+// Inicialización correcta
 const ai = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const cooldowns = new Collection();
@@ -11,8 +11,8 @@ const dailyLimits = new Collection();
 const DAILY_MAX = 5;
 const COOLDOWN_SECONDS = 10;
 
-// Filtro básico de palabras inapropiadas (puedes agregar las que quieras aquí)
-const forbiddenWords = ['nsfw', 'gore', 'sangre', 'desnudo', 'violencia', 'Rule 34', '+18', 'porno'];
+// Filtro de palabras inapropiadas
+const forbiddenWords = ['nsfw', 'gore', 'sangre', 'desnudo', 'violencia', 'rule 34', '+18', 'porno'];
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -27,13 +27,14 @@ module.exports = {
     async execute(interaction) {
         const userId = interaction.user.id;
         const now = Date.now();
-        const prompt = interaction.options.getString('prompt').toLowerCase(); // Lo pasamos a minúsculas para revisar
+        const rawPrompt = interaction.options.getString('prompt');
+        const promptLower = rawPrompt.toLowerCase();
 
         // --- 1. FILTRO DE PALABRAS PROHIBIDAS ---
-        const containsForbidden = forbiddenWords.some(word => prompt.includes(word));
+        const containsForbidden = forbiddenWords.some(word => promptLower.includes(word));
         if (containsForbidden) {
              return interaction.reply({ 
-                 content: '🚨 ¡Oye, oye, más despacio cerebrito! Lumina no genera imágenes raras o inapropiadas. Intenta con algo familiar ✌️', 
+                 content: '🚨 ¡Oye, oye, más despacio cerebrito! Lumina no genera imágenes raras o inapropiadas. Intenta con otra cosa ✌️', 
                  ephemeral: true 
              });
         }
@@ -73,24 +74,33 @@ module.exports = {
         dailyLimits.set(userId, userStats);
 
         try {
-            // Usamos el modelo correcto de Google
-            const model = ai.getGenerativeModel({ model: "imagen-3.0-generate-002" });
+            // Usamos un modelo multimodal nativo compatible con generación de imagen (Gemini 2.0/2.5 Flash)
+            const model = ai.getGenerativeModel({ model: "gemini-2.0-flash" });
 
-            const result = await model.generateImages({
-                prompt: interaction.options.getString('prompt'), // Usamos el prompt original con mayúsculas/minúsculas
-                numberOfImages: 1,
-                outputMimeType: "image/jpeg",
-                aspectRatio: "1:1"
+            // Le pedimos explícitamente que genere la imagen usando las modalidades de respuesta
+            const response = await model.generateContent({
+                contents: [{ role: 'user', parts: [{ text: `Genera una imagen basada en este prompt de forma detallada: ${rawPrompt}` }] }],
+                generationConfig: {
+                    responseModalities: ["IMAGE"],
+                }
             });
 
-            const base64Image = result.generatedImages[0].image.imageBytesBase64;
+            // Buscamos la parte de la respuesta que contenga los bytes de la imagen generada
+            const candidates = response.response.candidates;
+            const part = candidates[0].content.parts.find(p => p.inlineData);
+
+            if (!part || !part.inlineData) {
+                throw new Error("Google no devolvió datos de imagen válidos.");
+            }
+
+            const base64Image = part.inlineData.data;
             const buffer = Buffer.from(base64Image, 'base64');
-            const attachment = new AttachmentBuilder(buffer, { name: 'lumina_imagine.jpg' });
+            const attachment = new AttachmentBuilder(buffer, { name: 'lumina_imagine.png' });
 
             const embed = new EmbedBuilder()
                 .setTitle('✨ Lumina AI Imaginó:')
-                .setDescription(`**Prompt:** *${interaction.options.getString('prompt')}*\n\n📈 *Usos hoy: ${userStats.count}/${DAILY_MAX}*`)
-                .setImage('attachment://lumina_imagine.jpg')
+                .setDescription(`**Prompt:** *${rawPrompt}*\n\n📈 *Usos hoy: ${userStats.count}/${DAILY_MAX}*`)
+                .setImage('attachment://lumina_imagine.png')
                 .setColor('#7289DA')
                 .setFooter({ text: 'LuminaJS Core' });
 
@@ -99,18 +109,12 @@ module.exports = {
         } catch (error) {
             console.error('Error en el comando imagine:', error);
             
+            // Si falla, le devolvemos su uso del día
             userStats.count -= 1;
             dailyLimits.set(userId, userStats);
 
-            // Verificamos si el error viene de los filtros internos de Google
-            if (error.message && error.message.includes("SAFETY")) {
-                 return interaction.editReply({ 
-                    content: '🛑 La Inteligencia Artificial de Google bloqueó tu prompt por seguridad. Intenta pedir algo más tranquilo.', 
-                });
-            }
-
             await interaction.editReply({ 
-                content: '❌ Error de conexión con Google AI. Intenta de nuevo más tarde.', 
+                content: '❌ Ocurrió un problema al procesar la imagen con la IA. Asegúrate de que el prompt no sea muy extraño o intenta de nuevo.', 
             });
         }
     },
