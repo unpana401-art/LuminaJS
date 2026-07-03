@@ -1,17 +1,17 @@
-const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection } = require('discord.js');
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const path = require('path');
 
 // ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA DESDE LA RAÍZ (banco.js)
+// 🛡️ IMPORTACIÓN ABSOLUTA CON GUARDADO PERSISTENTE
 // ==========================================
-const { economiaGlobal } = require(path.join(process.cwd(), 'banco.js'));
+const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
 
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
 const advertenciasUsuario = new Collection(); 
-const preguntasTotalesRealizadas = new Collection(); // 🎁 Almacena las consultas totales para logros
+const preguntasTotalesRealizadas = new Collection(); // 🎁 Registra logros de consulta
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -41,8 +41,11 @@ module.exports = {
         const duda = interaction.options.getString('duda');
         const modoElegido = interaction.options.getString('modo') || 'defecto';
 
-        // 🪙 Inicializar billetera si el usuario entra por primera vez a preguntar
-        if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
+        // Inicializar billetera en la persistencia local si no existe
+        if (!economiaGlobal.has(userId)) {
+            economiaGlobal.set(userId, 0);
+            guardarBanco();
+        }
 
         // ==========================================
         // ⏳ CONTROL DE ANTI-SPAM / COOLDOWN (20s)
@@ -59,7 +62,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🛡️ FILTRO ANTI-HACKEO REPARADO
+        // 🛡️ FILTRO ANTI-HACKEO DE DIRECTIVAS
         // ==========================================
         const dudaNormalizada = duda.toLowerCase()
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
@@ -78,7 +81,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🤬 FILTRO DE MALAS PALABRAS + ADVERTENCIAS
+        // 🤬 FILTRO DE LENGUAJE TOXICO + ADVERTENCIAS
         // ==========================================
         const listaNegra = [
             'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo',
@@ -92,9 +95,10 @@ module.exports = {
 
             let mensajeToxico = `❌ **Seguridad Lumina:** Tu pregunta contiene lenguaje inapropiado. [Advertencia ${advs}/3]`;
             if (advs >= 3) {
-                const saldoActual = economiaGlobal.get(userId);
+                const saldoActual = economiaGlobal.get(userId) || 0;
                 const multa = Math.min(saldoActual, 30);
                 economiaGlobal.set(userId, saldoActual - multa);
+                guardarBanco(); // 💾 Guardar multa en el JSON
                 advertenciasUsuario.set(userId, 0); 
                 mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te ha aplicado una multa de **${multa} monedas** por comportamiento inadecuado en los prompts. 🪙`;
             }
@@ -116,7 +120,7 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId); // 🛠️ LECTURA DIRECTA DE BILLETERA GLOBAL
+        let monedasActuales = economiaGlobal.get(userId) || 0; // Lectura real y limpia desde el mapa cargado por JSON
 
         if (datosUso.cantidad >= 7) {
             const costoRecarga = 50;
@@ -130,11 +134,12 @@ module.exports = {
             }
         }
 
-        // Avisamos a Discord que estamos trabajando
+        // Avisamos a Discord que procesamos la petición
         await interaction.deferReply();
 
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 50);
+            guardarBanco(); // 💾 Guardar cobro en el JSON de inmediato
         } else {
             datosUso.cantidad += 1;
             usosDiarios.set(userId, datosUso);
@@ -142,11 +147,10 @@ module.exports = {
         cooldowns.set(userId, ahora);
 
         // ==========================================
-        // 🎭 CONTROL DE PERSONALIDAD (SYSTEM PROMPTS)
+        // 🎭 MODOS DE PERSONALIDAD (SYSTEM PROMPTS)
         // ==========================================
         let systemPrompt = 'Eres LuminaJS, una inteligencia artificial avanzada experta en física y programación. Respondes de forma concisa, clara y muy técnica.';
-        
-        const modoCritico = Math.random() < 0.10; // 10% de probabilidad
+        const modoCritico = Math.random() < 0.10; // 10% de probabilidad aleatoria
         
         if (modoCritico) {
             systemPrompt = 'Eres LuminaJS en estado Crítico Sobrecargado. Tus respuestas deben ser sumamente profundas, utilizando analogías avanzadas, fórmulas si aplica y un lenguaje de supercomputadora de ciencia ficción. Añade marcas cuánticas.';
@@ -172,20 +176,21 @@ module.exports = {
 
             const respuesta = completion.choices[0].message.content;
             
-            // 🎁 MEJORA PREMIUM: SISTEMA DE LOGROS DE CONSULTA
+            // 🎁 SISTEMA DE LOGROS DE CONSULTA
             let textoLogro = "";
             const totalPreguntas = (preguntasTotalesRealizadas.get(userId) || 0) + 1;
             preguntasTotalesRealizadas.set(userId, totalPreguntas);
 
             if (totalPreguntas === 10) {
                 const premioLogro = 150;
-                const saldoConPremio = economiaGlobal.get(userId);
+                const saldoConPremio = economiaGlobal.get(userId) || 0;
                 economiaGlobal.set(userId, saldoConPremio + premioLogro);
+                guardarBanco(); // 💾 Guardar premio en el JSON
                 textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
             }
 
-            // 🛠️ FIX DE BILLETERA: Se extrae el valor exacto de la memoria después de los cargos/premios
-            let saldoFinalReal = economiaGlobal.get(userId);
+            // 🛠️ MUESTRA DE SALDO FINAL GARANTIZADO
+            let saldoFinalReal = economiaGlobal.get(userId) || 0;
             let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
             
@@ -195,7 +200,7 @@ module.exports = {
 
             const textoAEnviar = respuesta + textoLogro + cabeceraEstatus;
 
-            // Controlador de fragmentación de caracteres para evitar bloqueos
+            // Controlador de fragmentación de caracteres de seguridad (Discord max 2000)
             if (textoAEnviar.length > 2000) {
                 const fragmentos = textoAEnviar.match(/[\s\S]{1,1900}/g) || [textoAEnviar];
                 await interaction.editReply(fragmentos[0]);
@@ -207,9 +212,11 @@ module.exports = {
             }
             
         } catch (error) {
-            // Reversión por si la API se satura
-            if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
-            else {
+            // Reversión automatizada de monedas si la API falla de golpe
+            if (cobroMonedas) {
+                economiaGlobal.set(userId, monedasActuales);
+                guardarBanco();
+            } else {
                 datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
                 usosDiarios.set(userId, datosUso);
             }
