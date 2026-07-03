@@ -1,8 +1,4 @@
 const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, Collection } = require('discord.js');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-
-// Inicialización correcta
-const ai = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const cooldowns = new Collection();
 const dailyLimits = new Collection();
@@ -74,28 +70,15 @@ module.exports = {
         dailyLimits.set(userId, userStats);
 
         try {
-            // Usamos un modelo multimodal nativo compatible con generación de imagen (Gemini 2.0/2.5 Flash)
-            const model = ai.getGenerativeModel({ model: "gemini-2.0-flash" });
+            // Limpiamos el prompt para que sea seguro ponerlo en una URL
+            const encodedPrompt = encodeURIComponent(rawPrompt);
+            
+            // Usamos el motor de Pollinations que genera imágenes al instante mediante una URL estructurada
+            // Le añadimos un número aleatorio al final para evitar que repita la misma imagen si piden el mismo prompt
+            const imageUrl = `https://image.pollinations.ai/p/${encodedPrompt}?width=1024&height=1024&nologo=true&seed=${Math.floor(Math.random() * 100000)}`;
 
-            // Le pedimos explícitamente que genere la imagen usando las modalidades de respuesta
-            const response = await model.generateContent({
-                contents: [{ role: 'user', parts: [{ text: `Genera una imagen basada en este prompt de forma detallada: ${rawPrompt}` }] }],
-                generationConfig: {
-                    responseModalities: ["IMAGE"],
-                }
-            });
-
-            // Buscamos la parte de la respuesta que contenga los bytes de la imagen generada
-            const candidates = response.response.candidates;
-            const part = candidates[0].content.parts.find(p => p.inlineData);
-
-            if (!part || !part.inlineData) {
-                throw new Error("Google no devolvió datos de imagen válidos.");
-            }
-
-            const base64Image = part.inlineData.data;
-            const buffer = Buffer.from(base64Image, 'base64');
-            const attachment = new AttachmentBuilder(buffer, { name: 'lumina_imagine.png' });
+            // Creamos el archivo adjunto directamente desde la URL de la IA
+            const attachment = new AttachmentBuilder(imageUrl, { name: 'lumina_imagine.png' });
 
             const embed = new EmbedBuilder()
                 .setTitle('✨ Lumina AI Imaginó:')
@@ -109,12 +92,12 @@ module.exports = {
         } catch (error) {
             console.error('Error en el comando imagine:', error);
             
-            // Si falla, le devolvemos su uso del día
+            // Si algo sale mal, devolvemos el contador
             userStats.count -= 1;
             dailyLimits.set(userId, userStats);
 
             await interaction.editReply({ 
-                content: '❌ Ocurrió un problema al procesar la imagen con la IA. Asegúrate de que el prompt no sea muy extraño o intenta de nuevo.', 
+                content: '❌ Ocurrió un problema al renderizar la imagen. Intenta con otro concepto un poco más descriptivo.', 
             });
         }
     },
