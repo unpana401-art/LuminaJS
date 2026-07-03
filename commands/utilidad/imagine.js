@@ -31,7 +31,6 @@ module.exports = {
                     { name: '🧱 Render 3D (Estilo Roblox/Minecraft)', value: '3d' }
                 )
         )
-        // 😏 MEJORA PREMIUM 1: SELECTOR DE FORMATO (ASPECT RATIO)
         .addStringOption(option =>
             option.setName('formato')
                 .setDescription('Elige la relación de aspecto de la imagen')
@@ -42,7 +41,6 @@ module.exports = {
                     { name: '📱 Vertical (9:16) - Fondo de Celular', value: '916' }
                 )
         )
-        // 😏 MEJORA PREMIUM 2: SELECTOR DE ILUMINACIÓN ATMOSFÉRICA
         .addStringOption(option =>
             option.setName('iluminacion')
                 .setDescription('Elige la atmósfera de luz para el lienzo')
@@ -119,7 +117,7 @@ module.exports = {
             }
         }
 
-        // Deferimos porque las APIs de arte tardan unos segundos en responder
+        // Deferimos la respuesta ya que la IA toma su tiempo construyendo los pixeles
         await interaction.deferReply();
 
         if (cobroMonedas) {
@@ -136,13 +134,11 @@ module.exports = {
         let promptFinal = promptUsuario;
         let tagsCalidad = ", highly detailed, digital art, 8k resolution, masterpiece";
 
-        // Probabilidad del 15% de "Obra Maestra Cósmica"
         const suerteCalidad = Math.floor(Math.random() * 100) + 1;
         if (suerteCalidad >= 85) {
             tagsCalidad += ", award winning illustration, photorealistic textures, volumetric physics lighting";
         }
 
-        // 🏙️ Inyectar Estilo Artístico
         if (estiloElegido === 'anime') {
             promptFinal += `${tagsCalidad}, makoto shinkai style, vibrant anime aesthetics, studio ghibli, detailed lines`;
         } else if (estiloElegido === 'cyberpunk') {
@@ -155,35 +151,39 @@ module.exports = {
             promptFinal += tagsCalidad;
         }
 
-        // 🌅 Inyectar Iluminación Elegida
         if (ilumElegida === 'golden') promptFinal += ", cinematic golden hour sun rays, warm lighting";
         if (ilumElegida === 'dark') promptFinal += ", dark moody atmosphere, dramatic shadows, chiascuro style";
         if (ilumElegida === 'neon') promptFinal += ", cyber neon glow, cyberpunk purple and cyan reflections";
         if (ilumElegida === 'studio') promptFinal += ", professional studio lighting, clean soft background shadows";
 
         // ==========================================
-        // 📏 AJUSTE DE MEDIDAS (RESOLUCIÓN)
+        // 📏 RESOLUCIÓN ULTRA-COMPATIBLE REPARADA
         // ==========================================
         let width = 1024;
         let height = 1024;
 
         if (formatoElegido === '169') {
-            width = 1280;
-            height = 720;
+            width = 1024;
+            height = 576;  // Relación 16:9 ultra ligera
         } else if (formatoElegido === '916') {
-            width = 720;
-            height = 1280;
+            width = 576;   // Relación 9:16 ultra ligera
+            height = 1024;
         }
 
-        // ==========================================
-        // 🛠️ FIX DE URL INDESTRUCTIBLE
-        // ==========================================
         const promptCodificado = encodeURIComponent(promptFinal);
         const semillaAlAzar = Math.floor(Math.random() * 999999); 
-        const urlImagenApi = `https://image.pollinations.ai/prompt/${promptCodificado}?width=${width}&height=${height}&nologo=true&seed=${semillaAlAzar}`;
 
         // ==========================================
-        // 📊 CONSTRUCCIÓN DEL EMBED CON LA IMAGEN
+        // 🔄 ENRUTAMIENTO INTELIGENTE (URL PRINCIPAL + RESPALDO)
+        // ==========================================
+        // URL Primaria con motor FLUX integrado para máxima velocidad
+        const urlPrincipal = `https://image.pollinations.ai/prompt/${promptCodificado}?width=${width}&height=${height}&nologo=true&seed=${semillaAlAzar}&model=flux`;
+        
+        // URL de Respaldo por si el subdominio principal rechaza peticiones masivas
+        const urlRespaldo = `https://image.pollinations.ai/prompt/${promptCodificado}?width=${width}&height=${height}&nologo=true&seed=${semillaAlAzar}&model=turbo`;
+
+        // ==========================================
+        // 📊 CONSTRUCCIÓN DEL EMBED
         // ==========================================
         let textoCalidad = suerteCalidad >= 85 ? "⭐ ¡OBRA MAESTRA EXTRA DETALLADA GENERADA! ⭐" : "🎨 Lienzo renderizado con éxito.";
         let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)}\``;
@@ -192,20 +192,29 @@ module.exports = {
         const embed = new EmbedBuilder()
             .setTitle('✨ Lumina AI Imaginó:')
             .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo:** \`${estiloElegido.toUpperCase()}\` | **Formato:** \`${formatoElegido === '11' ? '1:1 (Cuadrado)' : formatoElegido === '169' ? '16:9 (Horizontal)' : '9:16 (Vertical)'}\` | **Luz:** \`${ilumElegida.toUpperCase()}\``)
-            .setImage(urlImagenApi)
+            .setImage(urlPrincipal) // Intentamos cargar el motor Flux primero
             .setColor(suerteCalidad >= 85 ? "#FFD700" : "#A020F0")
             .setFooter({ text: `${textoCalidad} | ${estatusUsos} | ${estatusBilletera}` });
 
         try {
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {
-            // Reversión por si hay algún problema con la red de Discord al subir la imagen
-            if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
-            else datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
-            usosImagineDiarios.set(userId, datosUso);
+            console.warn("⚠️ Error en motor principal, activando protocolo de respaldo...");
             
-            console.error("Error al enviar el embed de imagen:", error);
-            await interaction.editReply("⚠️ El lienzo cuántico no pudo ser desplegado. Intenta reduciendo palabras o cambiando de formato.");
+            // Si el motor primario falla, reintentamos el reply inyectando la URL espejo secundaria
+            try {
+                embed.setImage(urlRespaldo);
+                embed.setFooter({ text: `🔄 [Modo Respaldo Activo] | ${estatusUsos} | ${estatusBilletera}` });
+                await interaction.editReply({ embeds: [embed] });
+            } catch (failAll) {
+                // Devolución total del dinero si colapsan todas las redes de la API externa
+                if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
+                else datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
+                usosImagineDiarios.set(userId, datosUso);
+                
+                console.error("Error definitivo en Pollinations:", failAll);
+                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los servidores de la API de diseño están saturados en este momento. Tus monedas/usos diarios no han sido cobrados.");
+            }
         }
     }
 };
