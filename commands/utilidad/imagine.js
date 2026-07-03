@@ -61,6 +61,7 @@ module.exports = {
         const formatoElegido = interaction.options.getString('formato') || '11';
         const ilumElegida = interaction.options.getString('iluminacion') || 'defecto';
 
+        // Inicializar billetera si entra por primera vez
         if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
 
         // ==========================================
@@ -103,7 +104,7 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economyGlobal = economiaGlobal.get(userId);
+        let monedasActuales = economiaGlobal.get(userId); // 🛠️ CORREGIDO EL ENREDO DE VARIABLES VARIABLES
 
         if (datosUso.cantidad >= 5) {
             const costoImagenExtra = 75; 
@@ -128,7 +129,7 @@ module.exports = {
         cooldownsImagine.set(userId, ahora);
 
         // ==========================================
-        // 🔮 CONSTRUCCIÓN DEL TEXTO ARTÍSTICO
+        // 🔮 CONSTRUCCIÓN DEL PROMPT Y PARÁMETROS
         // ==========================================
         let promptFinal = promptUsuario;
 
@@ -142,7 +143,7 @@ module.exports = {
         if (ilumElegida === 'neon') promptFinal += ", vibrant neon glow";
         if (ilumElegida === 'studio') promptFinal += ", bright studio light";
 
-        // Medidas seguras
+        // 📏 Resoluciones Ultra-Compatibles
         let width = 1024;
         let height = 1024;
 
@@ -152,27 +153,31 @@ module.exports = {
         const semillaAlAzar = Math.floor(Math.random() * 999999); 
         
         // ==========================================
-        // 🛠️ NUEVA ESTRUCTURA DE URL LIMPIA (SOPORTE 2026)
+        // 🛠️ URL REESTRUCTURADA CON SOPORTE COMPLETO FLUX
         // ==========================================
-        const urlLimpia = `https://image.pollinations.ai/p/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nofeed=true&nologo=true`;
+        const urlLimpia = `https://image.pollinations.ai/p/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nofeed=true&nologo=true&model=flux`;
 
         // ==========================================
-        // 📊 CONSTRUCCIÓN DEL EMBED
+        // 📊 CONSTRUCCIÓN DEL EMBED CON ACTUALIZACIÓN REAL
         // ==========================================
-        let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)}\``;
+        // Volvemos a extraer el valor después del posible cobro de 75 monedas
+        const saldoFinalBilletera = economiaGlobal.get(userId) || 0;
+        
+        let estatusBilletera = `🪙 Billetera: \`${saldoFinalBilletera} mon.\``;
         let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙)` : `📊 Diseños Hoy: ${datosUso.cantidad}/5`;
 
         const embed = new EmbedBuilder()
-            .setTitle('✨ Haz clic aquí para ver/descargar tu imagen si no carga')
-            .setURL(urlLimpia) // 🔗 Enlace directo de respaldo en el título
+            .setTitle('✨ Haz clic aquí para descargar tu imagen si no carga en el recuadro')
+            .setURL(urlLimpia) 
             .setDescription(`**Prompt:** *${promptUsuario}*\n**Estilo:** \`${estiloElegido.toUpperCase()}\` | **Formato:** \`${formatoElegido}\``)
             .setImage(urlLimpia)
             .setColor("#A020F0")
-            .setFooter({ text: `🎨 Lienzo procesado | ${estatusUsos} | ${estatusBilletera}` });
+            .setFooter({ text: `🎨 Lienzo procesado con éxito | ${estatusUsos} | ${estatusBilletera}` });
 
         try {
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {
+            // Reversión limpia en caso de crash masivo
             if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
             else datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
             usosImagineDiarios.set(userId, datosUso);
