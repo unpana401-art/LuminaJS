@@ -11,6 +11,7 @@ const { economiaGlobal } = require(path.join(process.cwd(), 'banco.js'));
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
 const advertenciasUsuario = new Collection(); 
+const preguntasTotalesRealizadas = new Collection(); // 🎁 Almacena las consultas totales para logros
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -40,6 +41,7 @@ module.exports = {
         const duda = interaction.options.getString('duda');
         const modoElegido = interaction.options.getString('modo') || 'defecto';
 
+        // 🪙 Inicializar billetera si el usuario entra por primera vez a preguntar
         if (!economiaGlobal.has(userId)) economiaGlobal.set(userId, 0);
 
         // ==========================================
@@ -114,13 +116,13 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId);
+        let monedasActuales = economiaGlobal.get(userId); // 🛠️ LECTURA DIRECTA DE BILLETERA GLOBAL
 
         if (datosUso.cantidad >= 7) {
             const costoRecarga = 50;
             if (monedasActuales < costoRecarga) {
                 return interaction.reply({ 
-                    content: `❌ **Límite Diario Superado:** Has agotado tus 7 consultas gratuitas del día.\n🪙 Necesitas **${costoRecarga} monedas** para forzar una consulta extra (Saldo: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
+                    content: `❌ **Límite Diario Superado:** Has agotado tus 7 consultas gratuitas del día.\n🪙 Necesitas **${costoRecarga} monedas** para forzar una consulta extra (Saldo real en Billetera: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
                     ephemeral: true 
                 });
             } else {
@@ -144,8 +146,7 @@ module.exports = {
         // ==========================================
         let systemPrompt = 'Eres LuminaJS, una inteligencia artificial avanzada experta en física y programación. Respondes de forma concisa, clara y muy técnica.';
         
-        // ⚡ MEJORA SORPRESA: Probabilidad del 10% de activar respuesta hiper-crítica de datos
-        const modoCritico = Math.random() < 0.10;
+        const modoCritico = Math.random() < 0.10; // 10% de probabilidad
         
         if (modoCritico) {
             systemPrompt = 'Eres LuminaJS en estado Crítico Sobrecargado. Tus respuestas deben ser sumamente profundas, utilizando analogías avanzadas, fórmulas si aplica y un lenguaje de supercomputadora de ciencia ficción. Añade marcas cuánticas.';
@@ -158,7 +159,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🤖 CONEXIÓN CON EL NUEVO NÚCLEO DE GROQ
+        // 🤖 CONEXIÓN CON EL NÚCLEO DE GROQ
         // ==========================================
         try {
             const completion = await groq.chat.completions.create({
@@ -171,13 +172,30 @@ module.exports = {
 
             const respuesta = completion.choices[0].message.content;
             
-            let estatusBilletera = `🪙 Billetera: \`${economiaGlobal.get(userId)} mon.\``;
+            // 🎁 MEJORA PREMIUM: SISTEMA DE LOGROS DE CONSULTA
+            let textoLogro = "";
+            const totalPreguntas = (preguntasTotalesRealizadas.get(userId) || 0) + 1;
+            preguntasTotalesRealizadas.set(userId, totalPreguntas);
+
+            if (totalPreguntas === 10) {
+                const premioLogro = 150;
+                const saldoConPremio = economiaGlobal.get(userId);
+                economiaGlobal.set(userId, saldoConPremio + premioLogro);
+                textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
+            }
+
+            // 🛠️ FIX DE BILLETERA: Se extrae el valor exacto de la memoria después de los cargos/premios
+            let saldoFinalReal = economiaGlobal.get(userId);
+            let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
-            let cabeceraEstatus = modoCritico ? `\n\n\`⚙️ [NÚCLEO CRÍTICO ACTIVADO] -- ${estatusUsos} | ${estatusBilletera}\`` : `\n\n\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`;
+            
+            let cabeceraEstatus = modoCritico 
+                ? `\n\n\`⚙️ [NÚCLEO CRÍTICO ACTIVADO] -- ${estatusUsos} | ${estatusBilletera}\`` 
+                : `\n\n\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`;
 
-            const textoAEnviar = respuesta + cabeceraEstatus;
+            const textoAEnviar = respuesta + textoLogro + cabeceraEstatus;
 
-            // 📦 MEJORA EXTRA: Manejo de respuestas ultra largas sin romper Discord
+            // Controlador de fragmentación de caracteres para evitar bloqueos
             if (textoAEnviar.length > 2000) {
                 const fragmentos = textoAEnviar.match(/[\s\S]{1,1900}/g) || [textoAEnviar];
                 await interaction.editReply(fragmentos[0]);
@@ -189,7 +207,7 @@ module.exports = {
             }
             
         } catch (error) {
-            // REVERSIÓN EN CASO DE ERROR DE CONEXIÓN API
+            // Reversión por si la API se satura
             if (cobroMonedas) economiaGlobal.set(userId, monedasActuales);
             else {
                 datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
@@ -197,7 +215,7 @@ module.exports = {
             }
             
             console.error("Error en el núcleo de IA:", error);
-            await interaction.editReply("⚠️ **Error Crítico:** No se pudo establecer respuesta con el núcleo de IA. Tu uso/monedas no han sido descontados. Intenta de nuevo en unos momentos.");
+            await interaction.editReply("⚠️ **Error Crítico:** No se pudo establecer respuesta con el núcleo de IA. Tu uso/monedas no han sido descontados. Intenta de nuevo.");
         }
     },
 };
