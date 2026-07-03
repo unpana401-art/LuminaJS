@@ -4,14 +4,14 @@ const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const path = require('path');
 
 // ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA CON GUARDADO PERSISTENTE
+// 🛡️ IMPORTACIÓN ABSOLUTA CON LA NUEVA FUNCIÓN DE GUARDADO CENTRAL
 // ==========================================
 const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
 
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
 const advertenciasUsuario = new Collection(); 
-const preguntasTotalesRealizadas = new Collection(); // 🎁 Registra logros de consulta
+const preguntasTotalesRealizadas = new Collection(); // 🎁 Almacena las consultas totales para logros
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -41,7 +41,7 @@ module.exports = {
         const duda = interaction.options.getString('duda');
         const modoElegido = interaction.options.getString('modo') || 'defecto';
 
-        // Inicializar billetera en la persistencia local si no existe
+        // 🪙 Inicializar billetera en el banco persistente si el usuario no existe
         if (!economiaGlobal.has(userId)) {
             economiaGlobal.set(userId, 0);
             guardarBanco();
@@ -62,7 +62,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🛡️ FILTRO ANTI-HACKEO DE DIRECTIVAS
+        // 🛡️ FILTRO ANTI-HACKEO REPARADO
         // ==========================================
         const dudaNormalizada = duda.toLowerCase()
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
@@ -81,7 +81,7 @@ module.exports = {
         }
 
         // ==========================================
-        // 🤬 FILTRO DE LENGUAJE TOXICO + ADVERTENCIAS
+        // 🤬 FILTRO DE MALAS PALABRAS + ADVERTENCIAS Y MULTAS
         // ==========================================
         const listaNegra = [
             'semen', 'sperm', 'hentai', 'porno', 'porn', 'pene', 'dick', 'xxx', 'sexo',
@@ -98,7 +98,7 @@ module.exports = {
                 const saldoActual = economiaGlobal.get(userId) || 0;
                 const multa = Math.min(saldoActual, 30);
                 economiaGlobal.set(userId, saldoActual - multa);
-                guardarBanco(); // 💾 Guardar multa en el JSON
+                guardarBanco(); // 💾 Guardamos la multa directamente en el disco central
                 advertenciasUsuario.set(userId, 0); 
                 mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te ha aplicado una multa de **${multa} monedas** por comportamiento inadecuado en los prompts. 🪙`;
             }
@@ -120,7 +120,7 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId) || 0; // Lectura real y limpia desde el mapa cargado por JSON
+        let monedasActuales = economiaGlobal.get(userId) || 0; // 🛠️ LECTURA DIRECTA DEL DISCO CENTRAL
 
         if (datosUso.cantidad >= 7) {
             const costoRecarga = 50;
@@ -134,12 +134,12 @@ module.exports = {
             }
         }
 
-        // Avisamos a Discord que procesamos la petición
+        // Avisamos a Discord que estamos procesando los datos
         await interaction.deferReply();
 
         if (cobroMonedas) {
             economiaGlobal.set(userId, monedasActuales - 50);
-            guardarBanco(); // 💾 Guardar cobro en el JSON de inmediato
+            guardarBanco(); // 💾 Guardar cobro en el JSON centralizado
         } else {
             datosUso.cantidad += 1;
             usosDiarios.set(userId, datosUso);
@@ -147,10 +147,11 @@ module.exports = {
         cooldowns.set(userId, ahora);
 
         // ==========================================
-        // 🎭 MODOS DE PERSONALIDAD (SYSTEM PROMPTS)
+        // 🎭 CONTROL DE PERSONALIDAD (SYSTEM PROMPTS)
         // ==========================================
         let systemPrompt = 'Eres LuminaJS, una inteligencia artificial avanzada experta en física y programación. Respondes de forma concisa, clara y muy técnica.';
-        const modoCritico = Math.random() < 0.10; // 10% de probabilidad aleatoria
+        
+        const modoCritico = Math.random() < 0.10; // 10% de probabilidad
         
         if (modoCritico) {
             systemPrompt = 'Eres LuminaJS en estado Crítico Sobrecargado. Tus respuestas deben ser sumamente profundas, utilizando analogías avanzadas, fórmulas si aplica y un lenguaje de supercomputadora de ciencia ficción. Añade marcas cuánticas.';
@@ -176,7 +177,7 @@ module.exports = {
 
             const respuesta = completion.choices[0].message.content;
             
-            // 🎁 SISTEMA DE LOGROS DE CONSULTA
+            // 🎁 MEJORA PREMIUM: SISTEMA DE LOGROS DE CONSULTA
             let textoLogro = "";
             const totalPreguntas = (preguntasTotalesRealizadas.get(userId) || 0) + 1;
             preguntasTotalesRealizadas.set(userId, totalPreguntas);
@@ -185,11 +186,11 @@ module.exports = {
                 const premioLogro = 150;
                 const saldoConPremio = economiaGlobal.get(userId) || 0;
                 economiaGlobal.set(userId, saldoConPremio + premioLogro);
-                guardarBanco(); // 💾 Guardar premio en el JSON
+                guardarBanco(); // 💾 Guardar premio en el JSON centralizado
                 textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
             }
 
-            // 🛠️ MUESTRA DE SALDO FINAL GARANTIZADO
+            // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO
             let saldoFinalReal = economiaGlobal.get(userId) || 0;
             let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
@@ -200,7 +201,9 @@ module.exports = {
 
             const textoAEnviar = respuesta + textoLogro + cabeceraEstatus;
 
-            // Controlador de fragmentación de caracteres de seguridad (Discord max 2000)
+            // ==========================================
+            // ✂️ SISTEMA DE FRAGMENTACIÓN DE CARACTERES (Anti-Crash Discord)
+            // ==========================================
             if (textoAEnviar.length > 2000) {
                 const fragmentos = textoAEnviar.match(/[\s\S]{1,1900}/g) || [textoAEnviar];
                 await interaction.editReply(fragmentos[0]);
@@ -212,7 +215,7 @@ module.exports = {
             }
             
         } catch (error) {
-            // Reversión automatizada de monedas si la API falla de golpe
+            // Reversión por si la API se satura
             if (cobroMonedas) {
                 economiaGlobal.set(userId, monedasActuales);
                 guardarBanco();
