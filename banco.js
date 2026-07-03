@@ -2,65 +2,65 @@ const fs = require('fs');
 const path = require('path');
 
 // ==========================================
-// 🛡️ CONFIGURACIÓN DE RUTA UNIFICADA (RENDER)
+// 🛡️ CONFIGURACIÓN DE TU DISCO PERSISTENTE ACTUAL
 // ==========================================
-// AJUSTA ESTA RUTA si tu disco persistente tiene otro nombre o ubicación.
-// Ejemplo: path.join('/opt/render/project/src/', 'mi_disco_recursos', 'billeteras_central.json')
-const RUTA_PERSISTENTE_RENDER = path.join('/opt/render/project/src/', 'recursos', 'billeteras_central.json');
+// Apuntamos directamente a tu carpeta centralizada de recursos para Render
+const rutaJson = path.join(process.cwd(), 'recursos', 'billeteras_central.json');
 
+// Mapa en memoria para acceso ultra-rápido durante el uso
 const economiaGlobal = new Map();
 
 // ==========================================
-// 📥 CARGAR DATOS DESDE EL DISCO CENTRALIZADO
+// 📥 CARGAR DATOS AL INICIAR EL BOT
 // ==========================================
-function cargarBancoUnificado() {
+function cargarBanco() {
     try {
-        if (fs.existsSync(RUTA_PERSISTENTE_RENDER)) {
-            const datosRaw = fs.readFileSync(RUTA_PERSISTENTE_RENDER, 'utf-8');
+        // Asegurar que la carpeta 'recursos' existe antes de buscar el archivo
+        const carpetaDir = path.dirname(rutaJson);
+        if (!fs.existsSync(carpetaDir)) {
+            fs.mkdirSync(carpetaDir, { recursive: true });
+        }
+
+        if (fs.existsSync(rutaJson)) {
+            const datosRaw = fs.readFileSync(rutaJson, 'utf-8');
             // Si el archivo está vacío, no hacemos nada
             if (!datosRaw.trim()) return;
 
             const objetoDatos = JSON.parse(datosRaw);
-            // Pasar los datos del objeto JSON de vuelta al Map de Discord
+            // Pasar los datos del objeto JSON de vuelta al Map
             for (const [userId, saldo] of Object.entries(objetoDatos)) {
                 economiaGlobal.set(userId, Number(saldo));
             }
-            console.log(`📥 [BANCO CENTRAL] Se cargaron las billeteras desde el disco persistente de recursos.`);
+            console.log(`📥 [BANCO PERMANENTE] Se cargaron con éxito las billeteras desde el disco central.`);
         } else {
-            // Si el archivo no existe, no lo creamos aquí para evitar errores si la ruta persistente aún no está montada.
-            // Se creará en el primer guardado.
-            console.log(`📁 [BANCO CENTRAL] El archivo de billeteras aún no existe. Se creará al primer guardado.`);
+            // Crear el archivo JSON vacío si no existe en la carpeta central
+            fs.writeFileSync(rutaJson, JSON.stringify({}), 'utf-8');
+            console.log(`📁 [BANCO PERMANENTE] Archivo central creado por primera vez.`);
         }
     } catch (error) {
-        console.error("❌ Error grave al cargar el archivo de economía central JSON:", error);
+        console.error("❌ Error grave al cargar el archivo de economía JSON:", error);
     }
 }
 
 // ==========================================
-// 💾 GUARDAR DATOS EN EL DISCO CENTRALIZADO
+// 💾 GUARDAR DATOS EN EL ARCHIVO JSON
 // ==========================================
-// Esta función debe llamarse CADA VEZ que un comando modifique el saldo.
-function guardarBancoUnificado() {
+function guardarBanco() {
     try {
-        // Convertimos nuestro mapa de Discord a un objeto común de JavaScript
+        // Convertimos el mapa a un objeto estándar para JSON
         const objetoParaGuardar = Object.fromEntries(economiaGlobal);
-        // Escribimos el JSON de forma bonita con espacios
-        fs.writeFileSync(RUTA_PERSISTENTE_RENDER, JSON.stringify(objetoParaGuardar, null, 4), 'utf-8');
-        // console.log(`💾 [BANCO CENTRAL] Billeteras centralizadas guardadas con éxito.`);
+        // Escribimos con espacios para que sea legible (pretty print)
+        fs.writeFileSync(rutaJson, JSON.stringify(objetoParaGuardar, null, 4), 'utf-8');
     } catch (error) {
-        console.error("❌ Error grave al escribir en el archivo de economía central JSON:", error);
-        // Protocolo de contingencia: si el disco persistente falla, escribimos un log de advertencia
-        // pero NO detenemos la ejecución del bot.
+        console.error("❌ Error grave al escribir en el archivo de economía JSON:", error);
     }
 }
 
-// ==========================================
-// 🕰️ CARGA INICIAL AUTOMÁTICA
-// ==========================================
-cargarBancoUnificado();
+// Ejecutamos la carga automáticamente al requerir el archivo
+cargarBanco();
 
-// Exportamos el mapa y la función de guardado
+// Exportamos el mapa y la función de guardado para los comandos
 module.exports = { 
     economiaGlobal, 
-    guardarBanco: guardarBancoUnificado // Exportamos con el nombre original para no romper los comandos
+    guardarBanco 
 };
