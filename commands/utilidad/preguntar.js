@@ -36,8 +36,8 @@ module.exports = {
                     { name: '👨‍🏫 Profesor de Física', value: 'fisica' },
                     { name: '💻 Programador Senior', value: 'codigo' },
                     { name: '🔥 Modo Sarcástico/Compa', value: 'compa' },
-                    { name: '💖 Modo Romance/Cariñoso', value: 'romance' }, // NUEVO MODO
-                    { name: '🎭 Modo Filósofo', value: 'filosofo' }          // NUEVO MODO
+                    { name: '💖 Modo Romance/Cariñoso', value: 'romance' }, 
+                    { name: '🎭 Modo Filósofo', value: 'filosofo' }          
                 )
         ),
 
@@ -182,24 +182,21 @@ module.exports = {
         
         let historialMensajes = memoriaUsuarios.get(userId);
         
-        // Estructura de mensajes inyectando el System Prompt
         const mensajesParaGroq = [
             { role: 'system', content: systemPrompt }
         ];
 
-        // Metemos el historial en memoria
         historialMensajes.forEach(msg => {
             mensajesParaGroq.push({ role: msg.role, content: msg.content });
         });
 
-        // Sumamos la pregunta actual
         mensajesParaGroq.push({ role: 'user', content: duda });
 
         // ==========================================
         // 🤖 CONEXIÓN CON EL NÚCLEO DE GROQ
         // ==========================================
         try {
-            // Mantenemos tu modelo original tal cual como me pediste, VROOO
+            // Mantenemos tu modelo original tal cual, VROOO
             const completion = await groq.chat.completions.create({
                 messages: mensajesParaGroq,
                 model: 'llama-3.3-70b-versatile', 
@@ -207,11 +204,9 @@ module.exports = {
 
             const respuesta = completion.choices[0].message.content;
 
-            // Guardamos la interacción en la memoria
             historialMensajes.push({ role: 'user', content: duda });
             historialMensajes.push({ role: 'assistant', content: respuesta });
 
-            // Si se pasa del límite de memoria, limpiamos lo más viejo
             if (historialMensajes.length > MAX_HISTORIAL * 2) {
                 historialMensajes = historialMensajes.slice(-(MAX_HISTORIAL * 2));
             }
@@ -230,10 +225,41 @@ module.exports = {
                 textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
             }
 
-            // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO
+            // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO (AQUÍ CORREGÍ EL COMPILADOR)
             let saldoFinalReal = economiaGlobal.get(userId) || 0;
             let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
 
             let cabeceraEstatus = modoCritico 
-                ? `\n\n\`⚙️ [NÚCLEO CRÍTICO ACTIVADO] -- ${estatusUsos} \vert{}${estatusBilletera
+                ? `\n\n\`⚙️ [NÚCLEO CRÍTICO ACTIVADO] -- ${estatusUsos} | ${estatusBilletera}\`` 
+                : `\n\n\`--- Estatus LuminaJS ---\`\n*${estatusUsos} | ${estatusBilletera} | 🛡️ Filtros: Activos*`;
+
+            const textoAEnviar = respuesta + textoLogro + cabeceraEstatus;
+
+            // ==========================================
+            // ✂️ SISTEMA DE FRAGMENTACIÓN DE CARACTERES (Anti-Crash Discord)
+            // ==========================================
+            if (textoAEnviar.length > 2000) {
+                const fragmentos = textoAEnviar.match(/[\s\S]{1,1900}/g) || [textoAEnviar];
+                await interaction.editReply(fragmentos[0]);
+                for (let i = 1; i < fragmentos.length; i++) {
+                    await interaction.followUp({ content: fragmentos[i] });
+                }
+            } else {
+                await interaction.editReply(textoAEnviar);
+            }
+
+        } catch (error) {
+            if (cobroMonedas) {
+                economiaGlobal.set(userId, monedasActuales);
+                guardarBanco();
+            } else {
+                datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
+                usosDiarios.set(userId, datosUso);
+            }
+
+            console.error("Error en el núcleo de IA:", error);
+            await interaction.editReply("⚠️ **Error Crítico:** No se pudo establecer respuesta con el núcleo de IA. Tu uso/monedas no han sido descontados. Intenta de nuevo.");
+        }
+    },
+};
