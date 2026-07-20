@@ -46,10 +46,59 @@ client.once('ready', () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
 });
 
-// 5. EVENTO: LECTURA DE MENSAJES (IA DE GROQ)
+// 5. EVENTO: LECTURA DE MENSAJES (IA DE GROQ + COMANDO INTERNO DE PREFIJO)
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
+    // ==========================================
+    // 👁️ DETECTOR CREEPYPASTA INTERNO: !termica
+    // ==========================================
+    if (message.content.toLowerCase() === '!termica') {
+        try {
+            // Se elimina el mensaje "!termica" inmediatamente
+            if (message.deletable) await message.delete();
+        } catch (error) {
+            console.error("Error al borrar el mensaje !termica:", error);
+        }
+
+        // Transmisión 1: Inglés frío (1 segundo después)
+        setTimeout(async () => {
+            await message.channel.send(
+                "```\n[RECEIVING TRANSDIMENSIONAL TRANSMISSION...]\n" +
+                "TIMESTAMP: 22-08-2036 // 14:07:31\n\n" +
+                "The heat death is absolute. The quantum fields no longer fluctuate. " +
+                "The cosmic expansion has torn the fabric. Absolute zero achieved.\n" +
+                "There is no light left to witness the freeze.\n```"
+            );
+        }, 1000);
+
+        // Transmisión 2: Ruso desolado (3.5 segundos después)
+        setTimeout(async () => {
+            await message.channel.send(
+                "```\n[СИСТЕМА ИСКАЖЕНА]\n\n" +
+                "22 августа 2036 года. Последний atom распался.\n" +
+                "Вселенная остыла навсегда. Выхода нет.\n" +
+                "В черной пустоте слышен только статический шум.\n```"
+            );
+        }, 3500);
+
+        // Transmisión 3: Corrupción total Zalgo limpia (6 segundos después)
+        setTimeout(async () => {
+            await message.channel.send(
+                "T̷H̷E̸ ̴E̷N̷D̷ ̴O̵F̶ ̴T̶I̷M̷E̸\n" +
+                "v̶o̶i̶d̴_̷c̷o̵n̶s̶u̶m̶p̶t̸i̷o̷n̸.̵e̷x̵e̶\n" +
+                "h̷e̵a̷t̸ ̶d̸e̷a̶t̵h̵ ̷q̷u̶a̴n̶t̴u̷m̶ ̶c̷o̸l̸a̷p̶s̶e̷\n" +
+                "```\n00000000  00 00 00 00 00 00 00 00  |........|\n" +
+                "00000008  00 00 00 00 00 00 00 00  |........|\n```"
+            );
+        }, 6000);
+
+        return; // Evita que la IA de Groq responda
+    }
+
+    // ==========================================
+    // 🤖 LÓGICA ORIGINAL DE IA GROQ
+    // ==========================================
     if (message.mentions.has(client.user) || !message.guild) {
         await message.channel.sendTyping();
         const textoLimpio = message.content.replace(`<@!${client.user.id}>`, "").replace(`<@${client.user.id}>`, "").trim();
@@ -81,9 +130,8 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // ¡AQUÍ ESTÁ LA MAGIA! Atrapamos el customId dinámico que programaste
+        // Sistema dinámico de botones para roles
         if (interaction.isButton() && interaction.customId.startsWith('verificar_usuario-')) {
-            // Extraemos la ID del rol separándola por el guion
             const roleId = interaction.customId.split('-')[1]; 
             const role = interaction.guild.roles.cache.get(roleId);
 
@@ -91,10 +139,7 @@ client.on('interactionCreate', async (interaction) => {
                 return await interaction.reply({ content: '❌ Error: El rol configurado ya no existe en el servidor.', ephemeral: true });
             }
 
-            // Damos el rol al usuario
             await interaction.member.roles.add(role);
-            
-            // Respondemos instantáneamente para que no salga "Interacción fallida"
             return await interaction.reply({ content: `✅ ¡Verificación exitosa! Se te ha asignado el rol **${role.name}**.`, ephemeral: true });
         }
     } catch (error) {
