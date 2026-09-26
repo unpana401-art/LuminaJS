@@ -110,7 +110,7 @@ client.on('messageCreate', async (message) => {
                     { role: "system", content: "Eres LuminaJS, una asistente de inteligencia artificial avanzada. Eres experta en programación, física teórica y matemáticas. Responde de forma clara, lógica y amigable." },
                     { role: "user", content: inputIA }
                 ],
-                model: "llam-3.1-8b-instant", 
+                model: "llama-3.1-8b-instant", 
             });
             await message.reply(completion.choices[0]?.message?.content || "No pude procesar la información.");
         } catch (error) {
