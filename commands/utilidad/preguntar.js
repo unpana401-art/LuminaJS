@@ -199,7 +199,7 @@ module.exports = {
             // Modelo de Groq corregido a versión activa
             const completion = await groq.chat.completions.create({
                 messages: mensajesParaGroq,
-                model: 'llama-3.1-8b-instant', 
+                model: 'openai/gpt-oss-20b', 
             });
 
             const respuesta = completion.choices[0].message.content;
