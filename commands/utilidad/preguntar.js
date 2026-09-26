@@ -179,9 +179,9 @@ module.exports = {
         if (!memoriaUsuarios.has(userId)) {
             memoriaUsuarios.set(userId, []);
         }
-        
+
         let historialMensajes = memoriaUsuarios.get(userId);
-        
+
         const mensajesParaGroq = [
             { role: 'system', content: systemPrompt }
         ];
@@ -196,10 +196,10 @@ module.exports = {
         // 🤖 CONEXIÓN CON EL NÚCLEO DE GROQ
         // ==========================================
         try {
-            // Mantenemos tu modelo original tal cual, VROOO
+            // Modelo de Groq corregido a versión activa
             const completion = await groq.chat.completions.create({
                 messages: mensajesParaGroq,
-                model: 'llama-3.3-70b-versatile', 
+                model: 'llama-3.1-8b-instant', 
             });
 
             const respuesta = completion.choices[0].message.content;
@@ -225,7 +225,7 @@ module.exports = {
                 textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
             }
 
-            // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO (AQUÍ CORREGÍ EL COMPILADOR)
+            // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO
             let saldoFinalReal = economiaGlobal.get(userId) || 0;
             let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
