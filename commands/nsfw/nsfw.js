@@ -33,15 +33,15 @@ module.exports = {
         await interaction.deferReply();
 
         try {
-            // Usamos waifu.im (mejor calidad y más tags)
             const url = `https://api.waifu.im/search?included_tags=${categoria}&is_nsfw=true&limit=1`;
 
             const response = await fetch(url);
             const data = await response.json();
 
             if (!data.images || data.images.length === 0) {
-                // Fallback a waifu.pics si falla
-                const fallback = await fetch(`https://api.waifu.pics/nsfw/${['waifu', 'neko', 'trap', 'blowjob'].includes(categoria) ? categoria : 'waifu'}`);
+                // Fallback a waifu.pics
+                const fallbackCat = ['waifu', 'neko', 'trap', 'blowjob'].includes(categoria) ? categoria : 'waifu';
+                const fallback = await fetch(`https://api.waifu.pics/nsfw/${fallbackCat}`);
                 const fallbackData = await fallback.json();
 
                 if (!fallbackData.url) {
