@@ -132,6 +132,15 @@ module.exports = {
         // 🔮 INYECTOR DE PROMPTS AVANZADOS Y ESTILOS
         // ==========================================
         let promptFinal = promptUsuario;
+
+        // En el estilo predeterminado, priorizar el tema solicitado y evitar añadidos no pedidos.
+        if (estiloElegido === 'defecto') {
+            promptFinal += ", faithfully depict exactly the subject described by the user, keep the main subject clear and recognizable, do not add unrelated people, characters, anime elements, mascots or decorative subjects unless explicitly requested";
+            if (/sistema solar|solar system/i.test(promptUsuario)) {
+                promptFinal += ", scientifically accurate educational astronomy illustration, show the Sun and all eight planets in their correct order, clearly recognizable planets, outer space background, no people or characters";
+            }
+        }
+
         if (estiloElegido === 'anime') promptFinal += ", anime digital artwork, colorful, anime aesthetic, masterpiece, highly detailed";
         if (estiloElegido === 'cyberpunk') promptFinal += ", cyberpunk concept art, bright neon reflections, futuristic city, highly detailed, blade runner style";
         if (estiloElegido === 'realistic') promptFinal += ", highly detailed photographic style, cinematic lighting, 8k raw photo, realistic textures, hyperrealistic";
