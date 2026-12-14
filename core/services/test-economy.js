@@ -92,6 +92,25 @@ function createTestEconomyService(pool) {
             );
             return result.rows[0] ? String(result.rows[0].balance) : '0';
         },
+        async getHistory(userId, limit = 10) {
+            if (!userId) throw new Error('Se requiere un ID de usuario.');
+            const safeLimit = Math.min(20, Math.max(1, Math.trunc(Number(limit) || 10)));
+            const result = await pool.query(
+                `SELECT transaction_id, amount, transaction_type, description, created_at
+                 FROM test_transactions
+                 WHERE user_id = $1
+                 ORDER BY created_at DESC, transaction_id DESC
+                 LIMIT $2`,
+                [String(userId), safeLimit]
+            );
+            return result.rows.map(row => ({
+                id: String(row.transaction_id),
+                amount: String(row.amount),
+                type: row.transaction_type,
+                description: row.description || 'Movimiento de prueba',
+                createdAt: row.created_at
+            }));
+        },
         async credit(userId, amount, referenceId) {
             return moveFunds({ userId, amount, type: 'credit', referenceId });
         },
