@@ -17,11 +17,14 @@ module.exports = {
 
         const registros = logger.getRecentLogs(15);
         const contenido = registros.length
-            ? registros.join('\\n')
+            ? registros.join('\n')
             : 'Todavía no hay registros disponibles.';
+        const fence = String.fromCharCode(96).repeat(3);
 
         await interaction.reply({
-            content: `📋 **Registros recientes de LuminaJS**\\n\\`\\`\\`\\n${contenido.slice(-1700)}\\n\\`\\`\\`\\n_Solo visible para ti._`,
+            content: '📋 **Registros recientes de LuminaJS**\n' +
+                fence + '\n' + contenido.slice(-1700) + '\n' + fence +
+                '\n_Solo visible para ti._',
             ephemeral: true
         });
     },
