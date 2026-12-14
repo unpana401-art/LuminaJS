@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -94,7 +94,25 @@ module.exports = {
                 .setFooter({ text: 'La IA solo evalúa. La decisión corresponde a los administradores.' })
                 .setTimestamp(new Date(proposal.created_at));
 
-            const reviewMessage = await reviewChannel.send({ embeds: [embed] });
+            const reviewButtons = new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId('propuesta:aprobar:' + proposal.proposal_id)
+                    .setLabel('Aprobar')
+                    .setStyle(ButtonStyle.Success),
+                new ButtonBuilder()
+                    .setCustomId('propuesta:rechazar:' + proposal.proposal_id)
+                    .setLabel('Rechazar')
+                    .setStyle(ButtonStyle.Danger),
+                new ButtonBuilder()
+                    .setCustomId('propuesta:cambios:' + proposal.proposal_id)
+                    .setLabel('Solicitar cambios')
+                    .setStyle(ButtonStyle.Secondary)
+            );
+
+            const reviewMessage = await reviewChannel.send({
+                embeds: [embed],
+                components: [reviewButtons]
+            });
             await core.proposals.setReviewMessage(
                 proposal.proposal_id,
                 reviewChannel.id,
