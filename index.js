@@ -346,16 +346,7 @@ async function startLuminaJS() {
             throw new Error('Falta la variable TOKEN en el entorno.');
         }
 
-        logger.info('[DISCORD DIAG] Comprobando autenticación REST con Discord...');
-        const restCheck = await fetch('https://discord.com/api/v10/users/@me', {
-            headers: { Authorization: 'Bot ' + discordToken },
-            signal: AbortSignal.timeout(15000)
-        });
-
-        logger.info('[DISCORD DIAG] Comprobación REST respondió HTTP ' + restCheck.status + '.');
-        if (!restCheck.ok) {
-            throw new Error('Discord rechazó la autenticación REST. HTTP ' + restCheck.status + '. Revisa TOKEN y el estado de la aplicación.');
-        }
+        logger.info('[DISCORD DIAG] Omitiendo comprobación REST previa; client.login() gestionará la conexión y autenticación con Discord.');
 
         logger.info('[DISCORD DIAG] REST autenticado. Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
         let loginTimer;
