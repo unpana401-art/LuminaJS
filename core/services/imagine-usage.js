@@ -9,6 +9,10 @@ function createImagineUsageService(pool) {
             try {
                 await client.query('BEGIN');
                 await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(userId)]);
+                await client.query(
+                    'INSERT INTO users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+                    [String(userId)]
+                );
 
                 const result = await client.query(
                     `SELECT COUNT(*)::int AS used
