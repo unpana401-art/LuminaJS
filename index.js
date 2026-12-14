@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Collection, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, REST, Routes } = require('discord.js');
+const { Client, GatewayIntentBits, Collection, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits, REST, Routes } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('http');
@@ -147,6 +147,116 @@ client.on('interactionCreate', async (interaction) => {
             logger.info(`Comando /${interaction.commandName} ejecutado.`);
             await command.execute(interaction);
             return;
+        }
+
+        if (interaction.isButton() && interaction.customId.startsWith('propuesta:')) {
+            const [, action, proposalId] = interaction.customId.split(':');
+            if (!['aprobar', 'rechazar', 'cambios'].includes(action) || !/^\\d+$/.test(proposalId || '')) {
+                return interaction.reply({ content: 'Este botón de propuesta no es válido.', ephemeral: true });
+            }
+
+            if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+                return interaction.reply({ content: 'Solo los administradores pueden revisar propuestas.', ephemeral: true });
+            }
+
+            const core = interaction.client.luminaCore;
+            if (!core?.isReady() || !core.proposals) {
+                return interaction.reply({ content: 'El sistema de propuestas no está disponible.', ephemeral: true });
+            }
+
+            if (action === 'cambios') {
+                const modal = new ModalBuilder()
+                    .setCustomId('propuesta:cambios:' + proposalId)
+                    .setTitle('Solicitar cambios');
+
+                const noteInput = new TextInputBuilder()
+                    .setCustomId('nota')
+                    .setLabel('¿Qué debe modificar el autor?')
+                    .setStyle(TextInputStyle.Paragraph)
+                    .setMinLength(5)
+                    .setMaxLength(1000)
+                    .setRequired(true)
+                    .setPlaceholder('Explica qué información o ajustes hacen falta.');
+
+                modal.addComponents(new ActionRowBuilder().addComponents(noteInput));
+                return interaction.showModal(modal);
+            }
+
+            await interaction.deferReply({ ephemeral: true });
+            const proposal = await core.proposals.getProposal(Number(proposalId));
+            if (!proposal || proposal.guild_id !== interaction.guildId) {
+                return interaction.editReply('No se encontró esta propuesta en este servidor.');
+            }
+            if (proposal.status !== 'pending') {
+                return interaction.editReply('Esta propuesta ya fue revisada.');
+            }
+
+            const status = action === 'aprobar' ? 'approved' : 'rejected';
+            const reviewed = await core.proposals.reviewProposal({
+                proposalId: Number(proposalId),
+                reviewerId: interaction.user.id,
+                status
+            });
+
+            const updatedEmbed = EmbedBuilder.from(interaction.message.embeds[0])
+                .setColor(status === 'approved' ? 0x2ECC71 : 0xE74C3C)
+                .addFields({
+                    name: 'Decisión administrativa',
+                    value: (status === 'approved' ? 'Aprobada' : 'Rechazada') + ' por <@' + interaction.user.id + '>.'
+                });
+            await interaction.message.edit({ embeds: [updatedEmbed], components: [] }).catch(error => {
+                logger.error('La decisión se guardó, pero no se pudo actualizar el mensaje de propuesta.', error);
+            });
+
+            return interaction.editReply('Decisión registrada: propuesta ' + (status === 'approved' ? 'aprobada' : 'rechazada') + '.');
+        }
+
+        if (interaction.isModalSubmit() && interaction.customId.startsWith('propuesta:cambios:')) {
+            const proposalId = interaction.customId.split(':')[2];
+            if (!/^\\d+$/.test(proposalId || '') || !interaction.inGuild() ||
+                !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+                return interaction.reply({ content: 'No tienes permiso para revisar esta propuesta.', ephemeral: true });
+            }
+
+            const core = interaction.client.luminaCore;
+            if (!core?.isReady() || !core.proposals) {
+                return interaction.reply({ content: 'El sistema de propuestas no está disponible.', ephemeral: true });
+            }
+
+            await interaction.deferReply({ ephemeral: true });
+            const proposal = await core.proposals.getProposal(Number(proposalId));
+            if (!proposal || proposal.guild_id !== interaction.guildId) {
+                return interaction.editReply('No se encontró esta propuesta en este servidor.');
+            }
+            if (proposal.status !== 'pending') {
+                return interaction.editReply('Esta propuesta ya fue revisada.');
+            }
+
+            const note = interaction.fields.getTextInputValue('nota').trim();
+            const reviewed = await core.proposals.reviewProposal({
+                proposalId: Number(proposalId),
+                reviewerId: interaction.user.id,
+                status: 'changes_requested',
+                reviewerNote: note
+            });
+
+            if (proposal.review_channel_id && proposal.review_message_id) {
+                try {
+                    const channel = await interaction.client.channels.fetch(proposal.review_channel_id);
+                    const message = await channel.messages.fetch(proposal.review_message_id);
+                    const updatedEmbed = EmbedBuilder.from(message.embeds[0])
+                        .setColor(0xF1C40F)
+                        .addFields(
+                            { name: 'Decisión administrativa', value: 'Cambios solicitados por <@' + interaction.user.id + '>.' },
+                            { name: 'Observaciones', value: note.slice(0, 1000) }
+                        );
+                    await message.edit({ embeds: [updatedEmbed], components: [] });
+                } catch (error) {
+                    logger.error('Los cambios se guardaron, pero no se pudo actualizar el mensaje de propuesta.', error);
+                }
+            }
+
+            return interaction.editReply('Solicitud de cambios registrada. Las observaciones quedaron guardadas en Neon.');
         }
 
         if (interaction.isButton() && interaction.customId.startsWith('verificar_usuario-')) {
