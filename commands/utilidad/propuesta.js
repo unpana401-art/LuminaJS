@@ -66,22 +66,30 @@ module.exports = {
                 aiEvaluation: evaluation
             });
 
-            const reviewChannel = await interaction.client.channels.fetch(reviewChannelId);
+            let reviewChannel;
+            try {
+                reviewChannel = await interaction.client.channels.fetch(reviewChannelId);
+            } catch (error) {
+                console.error('[LUMINA CORE] No se pudo obtener el canal privado de propuestas:', error);
+            }
+
             if (!reviewChannel?.isTextBased() || !reviewChannel.guild || reviewChannel.guild.id !== interaction.guildId) {
-                throw new Error('El canal de revisión no existe, no es de texto o pertenece a otro servidor.');
+                return interaction.editReply(
+                    '⚠️ Tu propuesta quedó registrada con el ID **#' + proposal.proposal_id + '**, pero no pude publicarla en el canal privado de revisión. Avísale a un administrador para que la revise.'
+                );
             }
 
             const embed = new EmbedBuilder()
                 .setColor(0x5865F2)
                 .setTitle('Nueva propuesta #' + proposal.proposal_id)
-                .setDescription('**' + title + '**\n\n' + body.slice(0, 3500))
+                .setDescription('**' + title + '**\n\n' + body.slice(0, 2500))
                 .addFields(
                     { name: 'Autor', value: '<@' + interaction.user.id + '>', inline: true },
                     { name: 'Evaluación preliminar', value: evaluation.score + '/100', inline: true },
                     { name: 'Estado', value: 'Pendiente de decisión humana', inline: true },
-                    { name: 'Análisis de Lumina', value: evaluation.summary.slice(0, 1000) || 'Sin resumen.' },
-                    { name: 'Fortalezas', value: evaluation.strengths.slice(0, 1000) || 'No especificadas.' },
-                    { name: 'Aspectos por aclarar', value: evaluation.concerns.slice(0, 1000) || 'Ninguno señalado.' }
+                    { name: 'Análisis de Lumina', value: evaluation.summary.slice(0, 700) || 'Sin resumen.' },
+                    { name: 'Fortalezas', value: evaluation.strengths.slice(0, 600) || 'No especificadas.' },
+                    { name: 'Aspectos por aclarar', value: evaluation.concerns.slice(0, 600) || 'Ninguno señalado.' }
                 )
                 .setFooter({ text: 'La IA solo evalúa. La decisión corresponde a los administradores.' })
                 .setTimestamp(new Date(proposal.created_at));
