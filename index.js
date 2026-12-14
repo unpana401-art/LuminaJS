@@ -8,6 +8,8 @@ const logger = require('./logger.js');
 const LuminaCore = require('./core/Core.js');
 const luminaCore = new LuminaCore();
 
+logger.info('[DISCORD DIAG] Versión instalada de discord.js: ' + (require('discord.js').version || 'no expuesta por el paquete'));
+
 // 1. CONFIGURACIÓN DEL CLIENTE Y PERMISOS
 const client = new Client({
     intents: [
