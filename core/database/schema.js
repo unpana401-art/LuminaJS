@@ -62,9 +62,40 @@ async function createSchema(pool) {
             WHERE reference_id IS NOT NULL
         `);
 
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS test_wallets (
+                user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        `);
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS test_transactions (
+                transaction_id BIGSERIAL PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+                amount BIGINT NOT NULL,
+                transaction_type TEXT NOT NULL CHECK (transaction_type IN ('credit', 'debit')),
+                description TEXT,
+                reference_id TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE (user_id, reference_id)
+            )
+        `);
+
+        await client.query(`
+            CREATE INDEX IF NOT EXISTS idx_test_transactions_user_created
+            ON test_transactions (user_id, created_at DESC)
+        `);
+
         await client.query(
             'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
             ['001_initial_core_schema']
+        );
+
+        await client.query(
+            'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+            ['002_isolated_test_economy']
         );
 
         await client.query('COMMIT');
