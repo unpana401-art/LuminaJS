@@ -5,6 +5,7 @@ const { createSchema } = require('./database/schema');
 const { createUsersService } = require('./services/users');
 const { createEconomyService } = require('./services/economy');
 const { createTestEconomyService } = require('./services/test-economy');
+const { createProposalsService } = require('./services/proposals');
 
 class LuminaCore {
     constructor() {
@@ -12,6 +13,7 @@ class LuminaCore {
         this.users = null;
         this.economy = null;
         this.testEconomy = null;
+        this.proposals = null;
         this.initialized = false;
     }
 
@@ -27,6 +29,7 @@ class LuminaCore {
             this.users = createUsersService(this.pool);
             this.economy = createEconomyService(this.pool);
             this.testEconomy = createTestEconomyService(this.pool);
+            this.proposals = createProposalsService(this.pool);
             this.initialized = true;
             logger.info('[LUMINA CORE] Conexión con Neon PostgreSQL verificada.');
             return this;
@@ -54,6 +57,7 @@ class LuminaCore {
         this.users = null;
         this.economy = null;
         this.testEconomy = null;
+        this.proposals = null;
         this.initialized = false;
         logger.info('[LUMINA CORE] Núcleo detenido correctamente.');
     }
