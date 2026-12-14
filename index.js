@@ -83,6 +83,15 @@ client.once('ready', async () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
     logger.info('Bot conectado correctamente.');
 
+    // Diagnóstico REST autenticado: comprueba que Render puede consultar la API de Discord.
+    try {
+        const restStartedAt = Date.now();
+        const currentUser = await client.rest.get(Routes.user('@me'));
+        logger.info('[DISCORD REST DIAG] GET /users/@me correcto en ' + (Date.now() - restStartedAt) + ' ms. Usuario=' + currentUser.username + ' ID=' + currentUser.id);
+    } catch (restError) {
+        logger.error('[DISCORD REST DIAG] Falló GET /users/@me.', restError);
+    }
+
     try {
         const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
         const comandos = client.commands.map(command => command.data.toJSON());
