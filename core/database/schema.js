@@ -98,6 +98,44 @@ async function createSchema(pool) {
             ['002_isolated_test_economy']
         );
 
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS proposals (
+                proposal_id BIGSERIAL PRIMARY KEY,
+                guild_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'approved', 'rejected', 'changes_requested')),
+                ai_score INTEGER CHECK (ai_score BETWEEN 0 AND 100),
+                ai_evaluation JSONB NOT NULL DEFAULT '{}'::jsonb,
+                reviewer_id TEXT,
+                reviewer_note TEXT,
+                review_channel_id TEXT,
+                review_message_id TEXT,
+                published_channel_id TEXT,
+                published_message_id TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                reviewed_at TIMESTAMPTZ
+            )
+        `);
+
+        await client.query(`
+            CREATE INDEX IF NOT EXISTS idx_proposals_guild_status_created
+            ON proposals (guild_id, status, created_at DESC)
+        `);
+
+        await client.query(`
+            CREATE INDEX IF NOT EXISTS idx_proposals_user_created
+            ON proposals (user_id, created_at DESC)
+        `);
+
+        await client.query(
+            'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+            ['003_proposals_system']
+        );
+
         await client.query('COMMIT');
         return true;
     } catch (error) {
