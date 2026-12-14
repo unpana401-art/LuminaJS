@@ -15,10 +15,13 @@ module.exports = {
             });
         }
 
-        await interaction.deferReply({ ephemeral: true });
-
+        console.log(`[DIAG /saldo:${interaction.id}] Antes de deferReply.`);
         try {
+            await interaction.deferReply({ ephemeral: true });
+            console.log(`[DIAG /saldo:${interaction.id}] deferReply completado.`);
+            console.log(`[DIAG /saldo:${interaction.id}] Consultando Neon.`);
             const balance = await core.economy.getBalance(interaction.user.id);
+            console.log(`[DIAG /saldo:${interaction.id}] Neon respondió correctamente.`);
             const currentBalance = balance === null ? '0' : balance;
 
             const embed = new EmbedBuilder()
@@ -28,8 +31,12 @@ module.exports = {
                 .setFooter({ text: 'Economía oficial • Datos almacenados en Neon' })
                 .setTimestamp();
 
-            return interaction.editReply({ embeds: [embed] });
+            console.log(`[DIAG /saldo:${interaction.id}] Enviando respuesta final.`);
+            const result = await interaction.editReply({ embeds: [embed] });
+            console.log(`[DIAG /saldo:${interaction.id}] Respuesta final enviada.`);
+            return result;
         } catch (error) {
+            console.error(`[DIAG /saldo:${interaction.id}] Error durante la ejecución:`, error);
             console.error('[LUMINA CORE] Error en /saldo:', error);
             return interaction.editReply('❌ No se pudo consultar tu saldo. Inténtalo de nuevo más tarde.');
         }
