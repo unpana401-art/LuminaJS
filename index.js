@@ -20,6 +20,8 @@ const client = new Client({
     partials: [Partials.Channel],
 });
 
+client.luminaCore = luminaCore;
+
 // 2. CONFIGURACIÓN DE IA (GROQ)
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
