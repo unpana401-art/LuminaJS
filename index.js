@@ -151,7 +151,7 @@ client.on('interactionCreate', async (interaction) => {
 
         if (interaction.isButton() && interaction.customId.startsWith('propuesta:')) {
             const [, action, proposalId] = interaction.customId.split(':');
-            if (!['aprobar', 'rechazar', 'cambios'].includes(action) || !/^\\d+$/.test(proposalId || '')) {
+            if (!['aprobar', 'rechazar', 'cambios'].includes(action) || !/^\d+$/.test(proposalId || '')) {
                 return interaction.reply({ content: 'Este botón de propuesta no es válido.', ephemeral: true });
             }
 
@@ -213,7 +213,7 @@ client.on('interactionCreate', async (interaction) => {
 
         if (interaction.isModalSubmit() && interaction.customId.startsWith('propuesta:cambios:')) {
             const proposalId = interaction.customId.split(':')[2];
-            if (!/^\\d+$/.test(proposalId || '') || !interaction.inGuild() ||
+            if (!/^\d+$/.test(proposalId || '') || !interaction.inGuild() ||
                 !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
                 return interaction.reply({ content: 'No tienes permiso para revisar esta propuesta.', ephemeral: true });
             }
@@ -273,8 +273,10 @@ client.on('interactionCreate', async (interaction) => {
     } catch (error) {
         console.error("❌ Error en interacción:", error);
         logger.error('Error procesando una interacción.', error);
-        if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ Ocurrió un error. Verifica que el rol de LuminaJS esté por encima del rol a asignar en la configuración del servidor.', ephemeral: true }).catch(() => {});
+        if (interaction.deferred) {
+            await interaction.editReply('❌ Ocurrió un error al procesar la interacción. Si la decisión se guardó, la propuesta ya no permitirá otra revisión.').catch(() => {});
+        } else if (!interaction.replied) {
+            await interaction.reply({ content: '❌ Ocurrió un error al procesar la interacción.', ephemeral: true }).catch(() => {});
         }
     }
 });
