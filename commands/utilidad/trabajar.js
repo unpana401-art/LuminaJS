@@ -56,7 +56,7 @@ module.exports = {
             cooldownsTrabajo.set(userId, ahora);
 
             await interaction.reply({
-                content: `💼 **¡Chamba Terminada Exitosamente!**\n\n🛠️ **Trabajo realizado:** *${chambaElegida}*\n🪙 **Ganancia neta:** `+${monedasGanadas} monedas`\n💰 **Balance total en Neon:** `${movimiento.balance} monedas``
+                content: `💼 **¡Chamba Terminada Exitosamente!**\n\n🛠️ **Trabajo realizado:** *${chambaElegida}*\n🪙 **Ganancia neta:** +${monedasGanadas} monedas\n💰 **Balance total en Neon:** ${movimiento.balance} monedas`
             });
         } catch (error) {
             console.error('[ECONOMÍA] No se pudo completar /trabajar:', error);
