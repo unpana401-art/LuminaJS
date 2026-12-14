@@ -95,7 +95,7 @@ module.exports = {
         const monedasActuales = BigInt(await economy.getBalance(userId) ?? '0');
         if (reservation.isPremium && monedasActuales < costoImagenExtra) {
             return interaction.editReply(
-                `❌ **Límite alcanzado:** Ya utilizaste tus 5 diseños gratuitos de las últimas 24 horas.\\n🪙 Necesitas **75 monedas** para generar otra imagen. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`
+                `❌ **Límite alcanzado:** Ya utilizaste tus 5 diseños gratuitos de las últimas 24 horas.\n🪙 Necesitas **75 monedas** para generar otra imagen. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`
             );
         }
 
@@ -169,7 +169,7 @@ module.exports = {
 
         try {
             await interaction.editReply({ embeds: [embed] });
-            if (freeUsageId) await imagineUsage.completeFreeUse(freeUsageId);
+            if (freeUsageId) await imagineUsage.completeFreeUse(freeUsageId).catch(error => console.error('No se pudo cerrar el uso gratuito de /imagine:', error));
         } catch (error) {
             console.warn("⚠️ Fallo en el motor primario FLUX... Activando protocolo Fallback Turbo.");
             
