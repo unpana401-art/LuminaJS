@@ -25,7 +25,7 @@ module.exports = {
             });
         }
 
-        await interaction.deferReply({ ephemeral: true });
+        let deferred = false;
 
         const systemPrompt = [
             'Eres AXIAL ENGINE, un analizador experimental de premisas en español.',
@@ -47,6 +47,11 @@ module.exports = {
         ].join('\n');
 
         try {
+            console.info('[AXIAL ENGINE] Confirmando interacción de Discord.');
+            await interaction.deferReply({ ephemeral: true });
+            deferred = true;
+            console.info('[AXIAL ENGINE] Interacción confirmada; iniciando solicitud a Groq.');
+
             const completion = await groq.chat.completions.create({
                 model: 'openai/gpt-oss-20b',
                 messages: [
@@ -55,7 +60,8 @@ module.exports = {
                 ],
                 max_completion_tokens: 1200,
                 temperature: 0.4
-            });
+            }, { timeout: 25000, maxRetries: 0 });
+            console.info('[AXIAL ENGINE] Groq respondió correctamente.');
 
             const answer = completion.choices?.[0]?.message?.content?.trim();
             if (!answer) throw new Error('El modelo no devolvió un análisis.');
@@ -73,9 +79,17 @@ module.exports = {
             return interaction.editReply({ embeds: [embed] });
         } catch (error) {
             console.error('[AXIAL ENGINE] Error en /axial-premisa:', error);
-            return interaction.editReply(
-                '❌ No pude analizar la premisa en este momento. Revisa la conexión con Groq y vuelve a intentarlo.'
-            );
+            const message = '❌ AXIAL ENGINE no pudo completar el análisis. La solicitud tardó demasiado o Groq devolvió un error. Inténtalo de nuevo en unos segundos.';
+            if (deferred || interaction.deferred) {
+                return interaction.editReply(message).catch(editError => {
+                    console.error('[AXIAL ENGINE] No se pudo editar la respuesta:', editError);
+                });
+            }
+            if (!interaction.replied) {
+                return interaction.reply({ content: message, ephemeral: true }).catch(replyError => {
+                    console.error('[AXIAL ENGINE] No se pudo responder a Discord:', replyError);
+                });
+            }
         }
     }
 };
