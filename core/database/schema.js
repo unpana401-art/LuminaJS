@@ -136,6 +136,25 @@ async function createSchema(pool) {
             ['003_proposals_system']
         );
 
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS imagine_usage (
+                usage_id BIGSERIAL PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'completed')),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        `);
+
+        await client.query(`
+            CREATE INDEX IF NOT EXISTS idx_imagine_usage_user_created
+            ON imagine_usage (user_id, created_at DESC)
+        `);
+
+        await client.query(
+            'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+            ['004_imagine_usage_tracking']
+        );
+
         await client.query('COMMIT');
         return true;
     } catch (error) {
