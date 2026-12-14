@@ -1,6 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
 const Groq = require('groq-sdk');
-const { economiaGlobal, guardarBanco } = require('../../banco.js');
 
 const groq = new Groq({
     apiKey: process.env.GROQ_API_KEY
@@ -19,18 +18,27 @@ module.exports = {
     async execute(interaction) {
         const userId = interaction.user.id;
         const promptCodigo = interaction.options.getString('prompt');
-        const monedasUsuario = economiaGlobal.get(userId) || 0;
+        const economy = interaction.client.luminaCore?.economy;
 
-        if (monedasUsuario < 50) {
+        if (!economy) {
             return interaction.reply({
-                content: `❌ No te alcanzan las monedas. Tienes 🪙 **${monedasUsuario}** y necesitas **50**.`,
+                content: '⚠️ La economía de Lumina Core no está disponible.',
                 ephemeral: true
             });
         }
 
-        await interaction.deferReply({ ephemeral: true });
-
         try {
+            const balance = BigInt(await economy.getBalance(userId) ?? '0');
+
+            if (balance < 50n) {
+                return interaction.reply({
+                    content: `❌ No te alcanzan las monedas. Tienes 🪙 **${balance}** y necesitas **50**.`,
+                    ephemeral: true
+                });
+            }
+
+            await interaction.deferReply({ ephemeral: true });
+
             const chatCompletion = await groq.chat.completions.create({
                 messages: [
                     {
@@ -51,19 +59,28 @@ module.exports = {
                 throw new Error('Groq devolvió una respuesta vacía.');
             }
 
-            // Cobrar solo después de generar el código correctamente.
-            economiaGlobal.set(userId, monedasUsuario - 50);
-            guardarBanco();
+            // El débito es atómico en Neon y solo ocurre tras generar el código.
+            const movimiento = await economy.debit(userId, 50, {
+                description: 'Generación de código',
+                referenceId: `codigo:${userId}:${Date.now()}`,
+                metadata: { source: 'codigo' }
+            });
 
-            const nuevoSaldo = economiaGlobal.get(userId);
             await interaction.editReply({
-                content: `🪙 **Gastaste 50 monedas.** Tu saldo actual es: 🪙 **${nuevoSaldo}**\\n\\n${codigoResultado}`
+                content: `🪙 **Gastaste 50 monedas.** Tu saldo actual es: 🪙 **${movimiento.balance}**\\n\\n${codigoResultado}`
             });
         } catch (error) {
             console.error('Error en el comando /codigo:', error);
-            await interaction.editReply({
-                content: '❌ Hubo un error al generar el código. No se descontaron tus 50 monedas.'
-            });
+
+            const mensaje = error.message === 'Saldo insuficiente.'
+                ? '❌ Tu saldo cambió mientras se generaba el código y ya no alcanza para pagar las 50 monedas. No se realizó ningún cobro.'
+                : '❌ Hubo un error al generar el código o registrar el cobro. Si el código se generó pero el cobro falló, no se entregó el resultado.';
+
+            if (interaction.deferred || interaction.replied) {
+                await interaction.editReply({ content: mensaje });
+            } else {
+                await interaction.reply({ content: mensaje, ephemeral: true });
+            }
         }
     },
 };
