@@ -1,10 +1,5 @@
 const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection, EmbedBuilder } = require('discord.js');
-const path = require('path');
-
-// ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA CON LA FUNCIÓN DE GUARDADO CENTRAL
-// ==========================================
-const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
+// La economía oficial se gestiona mediante Lumina Core y Neon.
 
 const cooldownsImagine = new Collection();
 const usosImagineDiarios = new Collection();
@@ -49,10 +44,12 @@ module.exports = {
         const estiloElegido = interaction.options.getString('estilo') || 'defecto';
         const formatoElegido = interaction.options.getString('formato') || '11';
 
-        // 🪙 Inicializar billetera si el usuario es nuevo en el banco unificado
-        if (!economiaGlobal.has(userId)) {
-            economiaGlobal.set(userId, 0);
-            guardarBanco();
+        const economy = interaction.client.luminaCore?.economy;
+        if (!economy) {
+            return interaction.reply({
+                content: '⚠️ La economía de Lumina Core no está disponible.',
+                ephemeral: true
+            });
         }
 
         // ==========================================
@@ -95,26 +92,36 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId) || 0; // LECTURA DIRECTA DE LA PERSISTENCIA CENTRAL
+        const monedasActuales = BigInt(await economy.getBalance(userId) ?? '0');
 
         if (datosUso.cantidad >= 5) {
-            const costoImagenExtra = 75; 
+            const costoImagenExtra = 75n;
             if (monedasActuales < costoImagenExtra) {
-                return interaction.reply({ 
-                    content: `❌ **Límite Alcanzado:** Agotaste tus 5 diseños gratuitos del día.\n🪙 Necesitas **75 monedas** para generar otra imagen (Saldo en Billetera: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
-                    ephemeral: true 
+                return interaction.reply({
+                    content: `❌ **Límite Alcanzado:** Agotaste tus 5 diseños gratuitos del día.\n🪙 Necesitas **75 monedas** para generar otra imagen. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`,
+                    ephemeral: true
                 });
-            } else {
-                cobroMonedas = true;
             }
+            cobroMonedas = true;
         }
 
         // Defer Reply para darle tiempo a la API externa de renderizar
         await interaction.deferReply();
 
         if (cobroMonedas) {
-            economiaGlobal.set(userId, monedasActuales - 75);
-            guardarBanco(); // 💾 Registra el cobro premium directo en el disco centralizado
+            try {
+                await economy.debit(userId, 75, {
+                    description: 'Generación de imagen premium de /imagine',
+                    referenceId: `imagine:premium:${userId}:${Date.now()}`,
+                    metadata: { source: 'imagine', type: 'premium_image' }
+                });
+            } catch (error) {
+                console.error('Error al cobrar /imagine:', error);
+                if (error.message === 'Saldo insuficiente.') {
+                    return interaction.editReply('❌ Tu saldo ya no alcanza para pagar las 75 monedas.');
+                }
+                return interaction.editReply('⚠️ No se pudo registrar el cobro en Neon. No se inició la generación ni se descontaron monedas.');
+            }
         } else {
             datosUso.cantidad += 1;
             usosImagineDiarios.set(userId, datosUso);
@@ -147,7 +154,7 @@ module.exports = {
         // URL de Motor Secundario (TURBO por si Flux se satura)
         const urlTurbo = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?width=${width}&height=${height}&seed=${semillaAlAzar}&nologo=true&private=true&enhance=false&model=turbo`;
 
-        const saldoFinalBilletera = economiaGlobal.get(userId) || 0;
+        const saldoFinalBilletera = await economy.getBalance(userId) ?? '0';
         let estatusBilletera = `🪙 Billetera: \`${saldoFinalBilletera} mon.\``;
         let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙)` : `📊 Diseños Hoy: ${datosUso.cantidad}/5`;
 
@@ -172,8 +179,15 @@ module.exports = {
             } catch (failAll) {
                 // Si todo el backend externo de Pollinations se cae, devolvemos las monedas/usos al usuario de inmediato
                 if (cobroMonedas) {
-                    economiaGlobal.set(userId, monedasActuales);
-                    guardarBanco();
+                    try {
+                        await economy.credit(userId, 75, {
+                            description: 'Reembolso por fallo de /imagine',
+                            referenceId: `imagine:reembolso:${userId}:${Date.now()}`,
+                            metadata: { source: 'imagine', reason: 'generation_failed' }
+                        });
+                    } catch (refundError) {
+                        console.error('Error al reembolsar /imagine:', refundError);
+                    }
                 } else {
                     datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
                 }
