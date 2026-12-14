@@ -144,8 +144,15 @@ client.on('interactionCreate', async (interaction) => {
         if (interaction.isChatInputCommand()) {
             const command = client.commands.get(interaction.commandName);
             if (!command) return;
-            logger.info(`Comando /${interaction.commandName} ejecutado.`);
-            await command.execute(interaction);
+            const diagnosticId = `${interaction.commandName}:${interaction.id}`;
+            logger.info(`[DIAG ${diagnosticId}] Recibido; iniciando execute.`);
+            try {
+                await command.execute(interaction);
+                logger.info(`[DIAG ${diagnosticId}] execute finalizó. deferred=${interaction.deferred} replied=${interaction.replied}`);
+            } catch (commandError) {
+                logger.error(`[DIAG ${diagnosticId}] execute lanzó una excepción.`, commandError);
+                throw commandError;
+            }
             return;
         }
 
