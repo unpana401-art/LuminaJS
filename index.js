@@ -348,7 +348,7 @@ async function startLuminaJS() {
 
         logger.info('[DISCORD DIAG] Omitiendo comprobación REST previa; client.login() gestionará la conexión y autenticación con Discord.');
 
-        logger.info('[DISCORD DIAG] REST autenticado. Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
+        logger.info('[DISCORD DIAG] Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
         let loginTimer;
         try {
             await Promise.race([
