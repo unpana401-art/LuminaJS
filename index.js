@@ -12,6 +12,11 @@ logger.info('[DISCORD DIAG] Versión instalada de discord.js: ' + (require('disc
 
 // 1. CONFIGURACIÓN DEL CLIENTE Y PERMISOS
 const client = new Client({
+    // Evita que la consulta inicial del Gateway quede esperando durante varios reintentos largos.
+    rest: {
+        timeout: 10000,
+        retries: 1,
+    },
     intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
