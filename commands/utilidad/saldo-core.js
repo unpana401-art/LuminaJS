@@ -1,9 +1,9 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
 module.exports = {
     data: new SlashCommandBuilder()
-        .setName('saldo-core')
-        .setDescription('Consulta tu saldo de prueba en la nueva base de datos Lumina Core.'),
+        .setName('saldo')
+        .setDescription('Consulta tu saldo de monedas en LuminaJS.'),
 
     async execute(interaction) {
         const core = interaction.client.luminaCore;
@@ -19,19 +19,19 @@ module.exports = {
 
         try {
             const balance = await core.economy.getBalance(interaction.user.id);
+            const currentBalance = balance === null ? '0' : balance;
 
-            if (balance === null) {
-                return interaction.editReply(
-                    '🪙 **Lumina Core:** todavía no existe una billetera nueva para tu usuario. Tu saldo del banco anterior no se ha tocado.'
-                );
-            }
+            const embed = new EmbedBuilder()
+                .setColor(0x5865F2)
+                .setTitle('🪙 Tu billetera de LuminaJS')
+                .setDescription(`**Saldo disponible:** \`${currentBalance}\` monedas`)
+                .setFooter({ text: 'Economía oficial • Datos almacenados en Neon' })
+                .setTimestamp();
 
-            return interaction.editReply(
-                `🪙 **Saldo de prueba en Lumina Core:** \`${balance}\` monedas.\nTu banco anterior permanece separado e intacto.`
-            );
+            return interaction.editReply({ embeds: [embed] });
         } catch (error) {
-            console.error('[LUMINA CORE] Error en /saldo-core:', error);
-            return interaction.editReply('❌ No se pudo consultar el saldo de Lumina Core.');
+            console.error('[LUMINA CORE] Error en /saldo:', error);
+            return interaction.editReply('❌ No se pudo consultar tu saldo. Inténtalo de nuevo más tarde.');
         }
     }
 };
