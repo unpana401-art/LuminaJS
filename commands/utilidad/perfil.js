@@ -22,9 +22,9 @@ module.exports = {
 
             await interaction.editReply({
                 content:
-                    '✅ **Perfil sincronizado con Lumina Core**\\n' +
-                    `**Usuario:** ${profile.global_name || profile.username || 'Sin nombre'}\\n` +
-                    `**ID:** ${profile.user_id}\\n` +
+                    '✅ **Perfil sincronizado con Lumina Core**\n' +
+                    `**Usuario:** ${profile.global_name || profile.username || 'Sin nombre'}\n` +
+                    `**ID:** ${profile.user_id}\n` +
                     `**Registrado:** <t:${Math.floor(new Date(profile.created_at).getTime() / 1000)}:D>`
             });
         } catch (error) {
