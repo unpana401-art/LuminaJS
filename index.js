@@ -5,6 +5,8 @@ const http = require('http');
 const Groq = require('groq-sdk');
 require('dotenv').config();
 const logger = require('./logger.js');
+const LuminaCore = require('./core/Core.js');
+const luminaCore = new LuminaCore();
 
 // 1. CONFIGURACIÓN DEL CLIENTE Y PERMISOS
 const client = new Client({
@@ -13,7 +15,7 @@ const client = new Client({
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.DirectMessages, 
+        GatewayIntentBits.DirectMessages,
     ],
     partials: [Partials.Channel],
 });
@@ -72,13 +74,11 @@ client.on('messageCreate', async (message) => {
     // ==========================================
     if (message.content.toLowerCase() === '!termica') {
         try {
-            // Se elimina el mensaje "!termica" inmediatamente
             if (message.deletable) await message.delete();
         } catch (error) {
             console.error("Error al borrar el mensaje !termica:", error);
         }
 
-        // Transmisión 1: Inglés frío (1 segundo después)
         setTimeout(async () => {
             await message.channel.send(
                 "```\n[RECEIVING TRANSDIMENSIONAL TRANSMISSION...]\n" +
@@ -89,7 +89,6 @@ client.on('messageCreate', async (message) => {
             );
         }, 1000);
 
-        // Transmisión 2: Ruso desolado (3.5 segundos después)
         setTimeout(async () => {
             await message.channel.send(
                 "```\n[СИСТЕМА ИСКАЖЕНА]\n\n" +
@@ -99,18 +98,17 @@ client.on('messageCreate', async (message) => {
             );
         }, 3500);
 
-        // Transmisión 3: Corrupción total Zalgo limpia (6 segundos después)
         setTimeout(async () => {
             await message.channel.send(
                 "T̷H̷E̸ ̴E̷N̷D̷ ̴O̵F̶ ̴T̶I̷M̷E̸\n" +
                 "v̶o̶i̶d̴_̷c̷o̵n̶s̶u̶m̶p̶t̸i̷o̷n̸.̵e̷x̵e̶\n" +
-                "h̷e̵a̷t̸ ̶d̸e̷a̶t̵h̵ ̷q̷u̶a̴n̶t̴u̷m̶ ̶c̷o̸l̸a̷p̶s̶e̷\n" +
+                "h̷e̵a̷t̸ ̶d̸e̷a̶t̵h̵ ̷q̷u̶a̴n̶t̴u̷m̶ ̶c̷o̸l̸l̸a̷p̶s̶e̷\n" +
                 "```\n00000000  00 00 00 00 00 00 00 00  |........|\n" +
                 "00000008  00 00 00 00 00 00 00 00  |........|\n```"
             );
         }, 6000);
 
-        return; // Evita que la IA de Groq responda
+        return;
     }
 
     // ==========================================
@@ -127,7 +125,7 @@ client.on('messageCreate', async (message) => {
                     { role: "system", content: "Eres LuminaJS, una asistente de inteligencia artificial avanzada. Eres experta en programación, física teórica y matemáticas. Responde de forma clara, lógica y amigable." },
                     { role: "user", content: inputIA }
                 ],
-                model: "openai/gpt-oss-20b", 
+                model: "openai/gpt-oss-20b",
             });
             await message.reply(completion.choices[0]?.message?.content || "No pude procesar la información.");
         } catch (error) {
@@ -149,9 +147,8 @@ client.on('interactionCreate', async (interaction) => {
             return;
         }
 
-        // Sistema dinámico de botones para roles
         if (interaction.isButton() && interaction.customId.startsWith('verificar_usuario-')) {
-            const roleId = interaction.customId.split('-')[1]; 
+            const roleId = interaction.customId.split('-')[1];
             const role = interaction.guild.roles.cache.get(roleId);
 
             if (!role) {
@@ -170,12 +167,61 @@ client.on('interactionCreate', async (interaction) => {
     }
 });
 
-// 7. SERVIDOR WEB (Para mantener vivo el bot en Render)
-const port = process.env.PORT || 3000;
-http.createServer((req, res) => {
-    res.writeHead(200);
-    res.end('LuminaJS: Sistemas en linea y estables.');
-}).listen(port);
+// 7. ARRANQUE OBLIGATORIO DE LUMINA CORE Y SERVIDOR WEB
+let webServer;
 
-// 8. ENCENDIDO
-client.login(process.env.TOKEN);
+async function startLuminaJS() {
+    try {
+        await luminaCore.initialize();
+
+        const port = process.env.PORT || 3000;
+        webServer = http.createServer((req, res) => {
+            if (req.url === '/health') {
+                res.writeHead(luminaCore.isReady() ? 200 : 503, { 'Content-Type': 'text/plain' });
+                return res.end(luminaCore.isReady() ? 'LuminaJS: healthy' : 'LuminaJS: database unavailable');
+            }
+
+            res.writeHead(200, { 'Content-Type': 'text/plain' });
+            res.end('LuminaJS: Core conectado y sistemas en linea.');
+        });
+
+        await new Promise((resolve, reject) => {
+            webServer.once('error', reject);
+            webServer.listen(port, resolve);
+        });
+
+        await client.login(process.env.TOKEN);
+        logger.info('LuminaJS inició correctamente con Lumina Core.');
+    } catch (error) {
+        logger.error('Arranque cancelado: Lumina Core es obligatorio.', error);
+        console.error('❌ LuminaJS no pudo iniciar:', error.message);
+
+        if (webServer) {
+            await new Promise(resolve => webServer.close(resolve));
+        }
+
+        await luminaCore.shutdown().catch(() => {});
+        process.exit(1);
+    }
+}
+
+async function shutdown(signal) {
+    logger.info(`Señal ${signal} recibida. Cerrando LuminaJS...`);
+
+    client.destroy();
+
+    if (webServer) {
+        await new Promise(resolve => webServer.close(resolve));
+    }
+
+    await luminaCore.shutdown().catch(error => {
+        logger.error('Error al cerrar Lumina Core.', error);
+    });
+
+    process.exit(0);
+}
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+
+startLuminaJS();
