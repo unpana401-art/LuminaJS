@@ -1,10 +1,4 @@
 const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection } = require('discord.js');
-const path = require('path');
-
-// ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA AL BANCO CENTRAL (CERO RIESGO DE 0 MONEDAS)
-// ==========================================
-const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
 
 const cooldownsTrabajo = new Collection();
 
@@ -18,62 +12,58 @@ module.exports = {
     async execute(interaction) {
         const userId = interaction.user.id;
         const ahora = Date.now();
+        const economy = interaction.client.luminaCore?.economy;
 
-        // Inicializar billetera si el usuario es completamente nuevo
-        if (!economiaGlobal.has(userId)) {
-            economiaGlobal.set(userId, 0);
-            guardarBanco();
+        if (!economy) {
+            return interaction.reply({
+                content: '⚠️ La economía de Lumina Core no está disponible en este momento. Inténtalo más tarde.',
+                ephemeral: true
+            });
         }
 
-        // ==========================================
-        // ⏳ SISTEMA DE COOLDOWN ESTRICTO (10 Minutos)
-        // ==========================================
+        // Cooldown de 10 minutos.
         if (cooldownsTrabajo.has(userId)) {
-            const tiempoExpiracion = cooldownsTrabajo.get(userId) + 600000; // 600,000 ms = 10 min
+            const tiempoExpiracion = cooldownsTrabajo.get(userId) + 600000;
             if (ahora < tiempoExpiracion) {
                 const restante = ((tiempoExpiracion - ahora) / 60000).toFixed(1);
-                return interaction.reply({ 
-                    content: `⏳ **¡A descansar se ha dicho!** Ya trabajaste duro. Regresa en **${restante} minutos** a romperla de nuevo.`, 
-                    ephemeral: true 
+                return interaction.reply({
+                    content: `⏳ **¡A descansar se ha dicho!** Ya trabajaste duro. Regresa en **${restante} minutos** a romperla de nuevo.`,
+                    ephemeral: true
                 });
             }
         }
 
-        // ==========================================
-        // 💰 GENERADOR DE GANANCIAS BALANCEADO
-        // ==========================================
-        // Genera un sueldo al azar entre 40 y 120 monedas
         const monedasGanadas = Math.floor(Math.random() * (120 - 40 + 1)) + 40;
-        
-        // Lista de trabajos interactivos para la comunidad
+
         const chambas = [
-            "Moderar canales de Discord a cambio de migajas y roles sin poder.",
-            "Optimizar los scripts de LuminaJS a altas horas de la noche con café frío.",
-            "Vender agua fría en los semáforos virtuales del metaverso.",
-            "Farmear bloques de piedra y diamantes en Minecraft para un servidor gringo.",
-            "Configurar Webhooks y APIs para un creador de contenido ocupado.",
-            "Arreglar bases de datos rotas y limpiar logs llenos de advertencias."
+            'Moderar canales de Discord a cambio de migajas y roles sin poder.',
+            'Optimizar los scripts de LuminaJS a altas horas de la noche con café frío.',
+            'Vender agua fría en los semáforos virtuales del metaverso.',
+            'Farmear bloques de piedra y diamantes en Minecraft para un servidor gringo.',
+            'Configurar Webhooks y APIs para un creador de contenido ocupado.',
+            'Arreglar bases de datos rotas y limpiar logs llenos de advertencias.'
         ];
         const chambaElegida = chambas[Math.floor(Math.random() * chambas.length)];
 
-        // ==========================================
-        // 💾 ACTUALIZACIÓN Y GUARDADO DEFENSIVO
-        // ==========================================
-        let saldoActual = economiaGlobal.get(userId) || 0;
-        const nuevoSaldo = saldoActual + monedasGanadas;
-        
-        // Inyectamos el nuevo balance al Map global
-        economiaGlobal.set(userId, nuevoSaldo);
-        
-        // Forzamos la escritura inmediata en el disco persistente de Render
-        guardarBanco();
+        try {
+            // El saldo se acredita en Neon. Si falla, no se activa el cooldown.
+            const movimiento = await economy.credit(userId, monedasGanadas, {
+                description: 'Recompensa por trabajar',
+                referenceId: `trabajar:${userId}:${ahora}`,
+                metadata: { source: 'trabajar' }
+            });
 
-        // Activamos el cooldown para este usuario
-        cooldownsTrabajo.set(userId, ahora);
+            cooldownsTrabajo.set(userId, ahora);
 
-        // Responder al usuario con un diseño limpio
-        await interaction.reply({
-            content: `💼 **¡Chamba Terminada Exitosamente!**\n\n🛠️ **Trabajo realizado:** *${chambaElegida}*\n🪙 **Ganancia neta:** \`+${monedasGanadas} monedas\`\n💰 **Balance total en Billetera:** \`${nuevoSaldo} monedas\``
-        });
+            await interaction.reply({
+                content: `💼 **¡Chamba Terminada Exitosamente!**\n\n🛠️ **Trabajo realizado:** *${chambaElegida}*\n🪙 **Ganancia neta:** `+${monedasGanadas} monedas`\n💰 **Balance total en Neon:** `${movimiento.balance} monedas``
+            });
+        } catch (error) {
+            console.error('[ECONOMÍA] No se pudo completar /trabajar:', error);
+            await interaction.reply({
+                content: '⚠️ No se pudo registrar tu recompensa en la base de datos. No se descontó ni acreditó ninguna moneda; inténtalo más tarde.',
+                ephemeral: true
+            });
+        }
     }
 };
