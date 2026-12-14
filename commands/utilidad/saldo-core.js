@@ -27,7 +27,7 @@ module.exports = {
             }
 
             return interaction.editReply(
-                `🪙 **Saldo de prueba en Lumina Core:** \`${balance}\` monedas.\\nTu banco anterior permanece separado e intacto.`
+                `🪙 **Saldo de prueba en Lumina Core:** \`${balance}\` monedas.\nTu banco anterior permanece separado e intacto.`
             );
         } catch (error) {
             console.error('[LUMINA CORE] Error en /saldo-core:', error);
