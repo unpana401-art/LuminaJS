@@ -4,6 +4,7 @@ const path = require('node:path');
 const http = require('http');
 const Groq = require('groq-sdk');
 require('dotenv').config();
+const logger = require('./logger.js');
 
 // 1. CONFIGURACIÓN DEL CLIENTE Y PERMISOS
 const client = new Client({
@@ -44,6 +45,7 @@ if (fs.existsSync(foldersPath)) {
 // 4. EVENTO: BOT LISTO
 client.once('ready', async () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
+    logger.info('Bot conectado correctamente.');
 
     try {
         const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
@@ -54,8 +56,10 @@ client.once('ready', async () => {
 
         await rest.put(ruta, { body: comandos });
         console.log(`✅ Se registraron ${comandos.length} comandos slash en Discord.`);
+        logger.info(`Se registraron ${comandos.length} comandos slash.`);
     } catch (error) {
         console.error('❌ Error al registrar los comandos slash:', error);
+        logger.error('Error al registrar comandos slash.', error);
     }
 });
 
@@ -128,6 +132,7 @@ client.on('messageCreate', async (message) => {
             await message.reply(completion.choices[0]?.message?.content || "No pude procesar la información.");
         } catch (error) {
             console.error("Error en Groq API:", error);
+            logger.error('Error de Groq en respuesta por mensaje.', error);
             await message.reply("Mi procesador de IA está saturado en este momento. Intenta de nuevo.");
         }
     }
@@ -139,6 +144,7 @@ client.on('interactionCreate', async (interaction) => {
         if (interaction.isChatInputCommand()) {
             const command = client.commands.get(interaction.commandName);
             if (!command) return;
+            logger.info(`Comando /${interaction.commandName} ejecutado.`);
             await command.execute(interaction);
             return;
         }
@@ -157,6 +163,7 @@ client.on('interactionCreate', async (interaction) => {
         }
     } catch (error) {
         console.error("❌ Error en interacción:", error);
+        logger.error('Error procesando una interacción.', error);
         if (!interaction.replied && !interaction.deferred) {
             await interaction.reply({ content: '❌ Ocurrió un error. Verifica que el rol de LuminaJS esté por encima del rol a asignar en la configuración del servidor.', ephemeral: true }).catch(() => {});
         }
