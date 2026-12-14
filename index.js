@@ -349,16 +349,16 @@ async function startLuminaJS() {
         logger.info('[DISCORD DIAG] Omitiendo comprobación REST previa; client.login() gestionará la conexión y autenticación con Discord.');
 
         logger.info('[DISCORD DIAG] Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
-        let loginTimer;
+        // Solo diagnostica una demora: no cancela el intento de conexión de discord.js.
+        const loginTimer = setTimeout(() => {
+            logger.warn('[DISCORD DIAG] client.login() sigue pendiente tras 45 segundos. websocketStatus=' + client.ws.status + ' discordReady=' + client.isReady() + '. Se mantiene el intento de conexión.');
+        }, 45000);
+        loginTimer.unref();
+
         try {
-            await Promise.race([
-                client.login(discordToken),
-                new Promise((_, reject) => {
-                    loginTimer = setTimeout(() => reject(new Error('client.login() no terminó en 45 segundos.')), 45000);
-                })
-            ]);
+            await client.login(discordToken);
         } finally {
-            if (loginTimer) clearTimeout(loginTimer);
+            clearTimeout(loginTimer);
         }
         logger.info('[DISCORD DIAG] client.login() resolvió correctamente.');
         logger.info('LuminaJS inició correctamente con Lumina Core.');
