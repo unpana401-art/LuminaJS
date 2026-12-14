@@ -22,6 +22,28 @@ const client = new Client({
 
 client.luminaCore = luminaCore;
 
+// Diagnóstico de conexión con Discord y del ciclo de vida del proceso.
+client.on('error', error => {
+    console.error('[DISCORD DIAG] Error del cliente:', error);
+    logger.error('[DISCORD DIAG] Error del cliente.', error);
+});
+client.on('shardConnecting', shardId => {
+    logger.info('[DISCORD DIAG] Shard ' + shardId + ' conectando a Discord.');
+});
+client.on('shardReady', shardId => {
+    logger.info('[DISCORD DIAG] Shard ' + shardId + ' conectado y listo.');
+});
+client.on('shardDisconnect', (event, shardId) => {
+    logger.warn('[DISCORD DIAG] Shard ' + shardId + ' desconectado. Código=' + event.code + ' motivo=' + (event.reason || 'sin motivo'));
+});
+client.on('shardReconnecting', shardId => {
+    logger.warn('[DISCORD DIAG] Shard ' + shardId + ' intentando reconectar.');
+});
+client.on('shardError', (error, shardId) => {
+    console.error('[DISCORD DIAG] Error en shard ' + shardId + ':', error);
+    logger.error('[DISCORD DIAG] Error en shard ' + shardId + '.', error);
+});
+
 // 2. CONFIGURACIÓN DE IA (GROQ)
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
@@ -311,11 +333,14 @@ async function startLuminaJS() {
             webServer.listen(port, resolve);
         });
 
+        logger.info('[DISCORD DIAG] Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
         await client.login(process.env.TOKEN);
+        logger.info('[DISCORD DIAG] client.login() resolvió correctamente.');
         logger.info('LuminaJS inició correctamente con Lumina Core.');
     } catch (error) {
-        logger.error('Arranque cancelado: Lumina Core es obligatorio.', error);
-        console.error('❌ LuminaJS no pudo iniciar:', error.message);
+        logger.error('Arranque cancelado durante la inicialización o conexión.', error);
+        console.error('❌ LuminaJS no pudo iniciar:', error);
+
 
         if (webServer) {
             await new Promise(resolve => webServer.close(resolve));
@@ -327,7 +352,7 @@ async function startLuminaJS() {
 }
 
 async function shutdown(signal) {
-    logger.info(`Señal ${signal} recibida. Cerrando LuminaJS...`);
+    logger.warn(`Señal ${signal} recibida. pid=${process.pid} uptime=${Math.floor(process.uptime())}s discordReady=${client.isReady()} websocketStatus=${client.ws.status}. Cerrando LuminaJS...`);
 
     client.destroy();
 
