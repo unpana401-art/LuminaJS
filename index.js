@@ -27,6 +27,14 @@ client.on('error', error => {
     console.error('[DISCORD DIAG] Error del cliente:', error);
     logger.error('[DISCORD DIAG] Error del cliente.', error);
 });
+client.on('warn', warning => {
+    logger.warn('[DISCORD DIAG] Advertencia de Discord.js: ' + String(warning).slice(0, 700));
+});
+client.on('debug', message => {
+    if (/gateway|shard|identify|heartbeat|websocket|hello|ready/i.test(message)) {
+        logger.info('[DISCORD DEBUG] ' + String(message).slice(0, 700));
+    }
+});
 client.on('shardConnecting', shardId => {
     logger.info('[DISCORD DIAG] Shard ' + shardId + ' conectando a Discord.');
 });
@@ -333,8 +341,34 @@ async function startLuminaJS() {
             webServer.listen(port, resolve);
         });
 
-        logger.info('[DISCORD DIAG] Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
-        await client.login(process.env.TOKEN);
+        const discordToken = process.env.TOKEN;
+        if (!discordToken) {
+            throw new Error('Falta la variable TOKEN en el entorno.');
+        }
+
+        logger.info('[DISCORD DIAG] Comprobando autenticación REST con Discord...');
+        const restCheck = await fetch('https://discord.com/api/v10/users/@me', {
+            headers: { Authorization: 'Bot ' + discordToken },
+            signal: AbortSignal.timeout(15000)
+        });
+
+        logger.info('[DISCORD DIAG] Comprobación REST respondió HTTP ' + restCheck.status + '.');
+        if (!restCheck.ok) {
+            throw new Error('Discord rechazó la autenticación REST. HTTP ' + restCheck.status + '. Revisa TOKEN y el estado de la aplicación.');
+        }
+
+        logger.info('[DISCORD DIAG] REST autenticado. Iniciando client.login(); pid=' + process.pid + ' uptime=' + Math.floor(process.uptime()) + 's.');
+        let loginTimer;
+        try {
+            await Promise.race([
+                client.login(discordToken),
+                new Promise((_, reject) => {
+                    loginTimer = setTimeout(() => reject(new Error('client.login() no terminó en 45 segundos.')), 45000);
+                })
+            ]);
+        } finally {
+            if (loginTimer) clearTimeout(loginTimer);
+        }
         logger.info('[DISCORD DIAG] client.login() resolvió correctamente.');
         logger.info('LuminaJS inició correctamente con Lumina Core.');
     } catch (error) {
