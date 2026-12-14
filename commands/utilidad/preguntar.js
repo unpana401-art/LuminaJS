@@ -160,10 +160,11 @@ module.exports = {
                     metadata: { source: 'preguntar', type: 'premium_query' }
                 });
             } catch (error) {
+                console.error('Error al cobrar la consulta premium de /preguntar:', error);
                 if (error.message === 'Saldo insuficiente.') {
                     return interaction.editReply('❌ Tu saldo ya no alcanza para pagar las 50 monedas.');
                 }
-                throw error;
+                return interaction.editReply('⚠️ No se pudo registrar el cobro en Neon. No se realizó la consulta ni se descontaron monedas.');
             }
         } else {
             datosUso.cantidad += 1;
