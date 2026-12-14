@@ -1,6 +1,7 @@
 const logger = require('../logger');
 const { getPool, closePool } = require('./database/connection');
 const { checkDatabase } = require('./database/health');
+const { createSchema } = require('./database/schema');
 
 class LuminaCore {
     constructor() {
@@ -16,6 +17,7 @@ class LuminaCore {
         try {
             this.pool = getPool();
             await checkDatabase(this.pool);
+            await createSchema(this.pool);
             this.initialized = true;
             logger.info('[LUMINA CORE] Conexión con Neon PostgreSQL verificada.');
             return this;
