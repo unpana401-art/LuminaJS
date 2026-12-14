@@ -1,12 +1,7 @@
 const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType, Collection } = require('discord.js');
 const Groq = require('groq-sdk');
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-const path = require('path');
-
-// ==========================================
-// 🛡️ IMPORTACIÓN ABSOLUTA CON LA NUEVA FUNCIÓN DE GUARDADO CENTRAL
-// ==========================================
-const { economiaGlobal, guardarBanco } = require(path.join(process.cwd(), 'banco.js'));
+// La economía oficial de Lumina se consulta desde Neon mediante Lumina Core.
 
 const cooldowns = new Collection();
 const usosDiarios = new Collection();
@@ -47,10 +42,12 @@ module.exports = {
         const duda = interaction.options.getString('duda');
         const modoElegido = interaction.options.getString('modo') || 'defecto';
 
-        // 🪙 Inicializar billetera en el banco persistente si el usuario no existe
-        if (!economiaGlobal.has(userId)) {
-            economiaGlobal.set(userId, 0);
-            guardarBanco();
+        const economy = interaction.client.luminaCore?.economy;
+        if (!economy) {
+            return interaction.reply({
+                content: '⚠️ La economía de Lumina Core no está disponible.',
+                ephemeral: true
+            });
         }
 
         // ==========================================
@@ -101,12 +98,25 @@ module.exports = {
 
             let mensajeToxico = `❌ **Seguridad Lumina:** Tu pregunta contiene lenguaje inapropiado. [Advertencia ${advs}/3]`;
             if (advs >= 3) {
-                const saldoActual = economiaGlobal.get(userId) || 0;
-                const multa = Math.min(saldoActual, 30);
-                economiaGlobal.set(userId, saldoActual - multa);
-                guardarBanco(); 
-                advertenciasUsuario.set(userId, 0); 
-                mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te ha aplicado una multa de **${multa} monedas** por comportamiento inadecuado en los prompts. 🪙`;
+                try {
+                    const saldoActual = BigInt(await economy.getBalance(userId) ?? '0');
+                    const multa = saldoActual < 30n ? saldoActual : 30n;
+                    if (multa > 0n) {
+                        await economy.debit(userId, multa.toString(), {
+                            description: 'Multa por incumplir las advertencias de seguridad',
+                            referenceId: `preguntar:multa:${userId}:${Date.now()}`,
+                            metadata: { source: 'preguntar', reason: 'content_filter' }
+                        });
+                    }
+                    advertenciasUsuario.set(userId, 0);
+                    mensajeToxico = `🚨 **SISTEMA:** Ignoraste las advertencias. Se te aplicó una multa de **${multa} monedas**. 🪙`;
+                } catch (error) {
+                    console.error('Error al aplicar la multa de /preguntar:', error);
+                    return interaction.reply({
+                        content: '⚠️ No se pudo registrar la sanción en la economía. Inténtalo más tarde.',
+                        ephemeral: true
+                    });
+                }
             }
 
             return interaction.reply({ content: mensajeToxico, ephemeral: true });
@@ -126,26 +136,35 @@ module.exports = {
         }
 
         let cobroMonedas = false;
-        let monedasActuales = economiaGlobal.get(userId) || 0; 
+        const monedasActuales = BigInt(await economy.getBalance(userId) ?? '0');
 
         if (datosUso.cantidad >= 7) {
-            const costoRecarga = 50;
+            const costoRecarga = 50n;
             if (monedasActuales < costoRecarga) {
-                return interaction.reply({ 
-                    content: `❌ **Límite Diario Superado:** Has agotado tus 7 consultas gratuitas del día.\n🪙 Necesitas **${costoRecarga} monedas** para forzar una consulta extra (Saldo real en Billetera: \`${monedasActuales}\`). ¡Ve a usar \`/trabajar\`!`, 
-                    ephemeral: true 
+                return interaction.reply({
+                    content: `❌ **Límite Diario Superado:** Has agotado tus 7 consultas gratuitas del día.\n🪙 Necesitas **50 monedas** para una consulta extra. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`,
+                    ephemeral: true
                 });
-            } else {
-                cobroMonedas = true;
             }
+            cobroMonedas = true;
         }
 
         // Avisamos a Discord que estamos procesando los datos
         await interaction.deferReply();
 
         if (cobroMonedas) {
-            economiaGlobal.set(userId, monedasActuales - 50);
-            guardarBanco(); 
+            try {
+                await economy.debit(userId, 50, {
+                    description: 'Consulta premium de /preguntar',
+                    referenceId: `preguntar:premium:${userId}:${Date.now()}`,
+                    metadata: { source: 'preguntar', type: 'premium_query' }
+                });
+            } catch (error) {
+                if (error.message === 'Saldo insuficiente.') {
+                    return interaction.editReply('❌ Tu saldo ya no alcanza para pagar las 50 monedas.');
+                }
+                throw error;
+            }
         } else {
             datosUso.cantidad += 1;
             usosDiarios.set(userId, datosUso);
@@ -219,14 +238,16 @@ module.exports = {
 
             if (totalPreguntas === 10) {
                 const premioLogro = 150;
-                const saldoConPremio = economiaGlobal.get(userId) || 0;
-                economiaGlobal.set(userId, saldoConPremio + premioLogro);
-                guardarBanco(); 
+                await economy.credit(userId, premioLogro, {
+                    description: 'Logro Curiosidad Cuántica: 10 consultas',
+                    referenceId: `preguntar:logro10:${userId}:${Date.now()}`,
+                    metadata: { source: 'preguntar', achievement: 'curiosidad_cuantica' }
+                });
                 textoLogro = `\n🎉 **¡LOGRO DESBLOQUEADO!** Conseguiste el rango *Curiosidad Cuántica* por hacer 10 consultas. **🚀 Bonus de +150 monedas añadido!**\n`;
             }
 
             // 🛠️ MUESTRA DEL SALDO CENTRAL ACTUALIZADO
-            let saldoFinalReal = economiaGlobal.get(userId) || 0;
+            let saldoFinalReal = await economy.getBalance(userId) ?? '0';
             let estatusBilletera = `🪙 Billetera: \`${saldoFinalReal} mon.\``;
             let estatusUsos = cobroMonedas ? `🔋 Consulta Premium (-50 🪙)` : `📊 Usos Hoy: ${datosUso.cantidad}/7`;
 
@@ -251,8 +272,15 @@ module.exports = {
 
         } catch (error) {
             if (cobroMonedas) {
-                economiaGlobal.set(userId, monedasActuales);
-                guardarBanco();
+                try {
+                    await economy.credit(userId, 50, {
+                        description: 'Reembolso por fallo de /preguntar',
+                        referenceId: `preguntar:reembolso:${userId}:${Date.now()}`,
+                        metadata: { source: 'preguntar', reason: 'generation_failed' }
+                    });
+                } catch (refundError) {
+                    console.error('Error al reembolsar /preguntar:', refundError);
+                }
             } else {
                 datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
                 usosDiarios.set(userId, datosUso);
