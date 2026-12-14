@@ -18,9 +18,10 @@ function writeLog(level, message, error) {
         }
 
         const details = error
-            ? ` | Error: ${String(error.message || error).replace(/[\\r\\n]+/g, ' ').slice(0, 500)}`
+            ? ' | Error: ' + String(error.message || error).replace(/[\r\n]+/g, ' ').slice(0, 500)
             : '';
-        const line = `[${new Date().toISOString()}] [${level}] ${String(message).replace(/[\\r\\n]+/g, ' ').slice(0, 500)}${details}\\n`;
+        const line = '[' + new Date().toISOString() + '] [' + level + '] ' +
+            String(message).replace(/[\r\n]+/g, ' ').slice(0, 500) + details + '\n';
 
         fs.appendFileSync(logFile, line, 'utf8');
         console.log(line.trim());
@@ -44,7 +45,7 @@ function error(message, err) {
 function getRecentLogs(limit = 15) {
     try {
         if (!fs.existsSync(logFile)) return [];
-        return fs.readFileSync(logFile, 'utf8').trim().split('\\n').filter(Boolean).slice(-limit);
+        return fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).slice(-limit);
     } catch (err) {
         error('No se pudieron leer los logs', err);
         return [];
