@@ -63,9 +63,9 @@ module.exports = {
             const embed = new EmbedBuilder()
                 .setColor(0x5865F2)
                 .setTitle('⚛️ AXIAL ENGINE — Analizador de premisas')
+                .setDescription(answer.slice(0, 4000))
                 .addFields(
-                    { name: 'Premisa recibida', value: premise.slice(0, 1024) },
-                    { name: 'Análisis axial', value: answer.slice(0, 3900) }
+                    { name: 'Premisa recibida', value: premise.slice(0, 1024) }
                 )
                 .setFooter({ text: 'Generador experimental de escenarios · No predice resultados.' })
                 .setTimestamp();
