@@ -42,7 +42,7 @@ module.exports = {
                         content: promptCodigo
                     }
                 ],
-                model: 'llama3-8b-8192',
+                model: 'openai/gpt-oss-20b',
             });
 
             const codigoResultado = chatCompletion.choices[0]?.message?.content;
