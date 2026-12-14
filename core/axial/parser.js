@@ -26,9 +26,7 @@ function readGroup(source, start) {
     for (let i = start; i < source.length; i++) {
         if (source[i] === '(') depth++;
         if (source[i] === ')') depth--;
-        if (depth === 0) {
-            return { value: source.slice(start + 1, i), end: i + 1 };
-        }
+        if (depth === 0) return { value: source.slice(start + 1, i), end: i + 1 };
     }
 
     throw new Error('Falta cerrar un paréntesis.');
@@ -75,11 +73,9 @@ function parseExpression(expression) {
         throw new Error('Escribe una expresión para analizar.');
     }
 
-    const normalized = expression.replace(/\\s+/g, ' ').trim();
+    const normalized = expression.replace(/\s+/g, ' ').trim();
     const chain = splitTopLevel(normalized, '→').filter(Boolean);
-    if (chain.length > 1) {
-        return { type: 'chain', items: chain.map(parseTerm) };
-    }
+    if (chain.length > 1) return { type: 'chain', items: chain.map(parseTerm) };
     return parseTerm(normalized);
 }
 
@@ -94,10 +90,7 @@ function describe(node) {
         'Elemento relacionado: ' + (node.related.type === 'sequence' ? node.related.items.join(' → ') : node.related.value)
     ];
 
-    if (node.related.type === 'sequence') {
-        lines.push('Tipo de relación interna: secuencia ordenada.');
-    }
-
+    if (node.related.type === 'sequence') lines.push('Tipo de relación interna: secuencia ordenada.');
     if (node.secondaryGroup) {
         lines.push('Grupo adicional: ' + node.secondaryGroup.join(', '));
         lines.push('Interpretación del grupo adicional: pendiente de definición.');
