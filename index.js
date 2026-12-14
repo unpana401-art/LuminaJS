@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Collection, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, Collection, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, REST, Routes } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('http');
@@ -42,8 +42,21 @@ if (fs.existsSync(foldersPath)) {
 }
 
 // 4. EVENTO: BOT LISTO
-client.once('ready', () => {
+client.once('ready', async () => {
     console.log(`✅ LuminaJS Online y operando como ${client.user.tag}`);
+
+    try {
+        const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
+        const comandos = client.commands.map(command => command.data.toJSON());
+        const ruta = process.env.GUILD_ID
+            ? Routes.applicationGuildCommands(client.user.id, process.env.GUILD_ID)
+            : Routes.applicationCommands(client.user.id);
+
+        await rest.put(ruta, { body: comandos });
+        console.log(`✅ Se registraron ${comandos.length} comandos slash en Discord.`);
+    } catch (error) {
+        console.error('❌ Error al registrar los comandos slash:', error);
+    }
 });
 
 // 5. EVENTO: LECTURA DE MENSAJES (IA DE GROQ + COMANDO INTERNO DE PREFIJO)
