@@ -43,6 +43,7 @@ module.exports = {
                     }
                 ],
                 model: 'openai/gpt-oss-20b',
+                max_completion_tokens: 2000,
             });
 
             const codigoResultado = chatCompletion.choices[0]?.message?.content;
