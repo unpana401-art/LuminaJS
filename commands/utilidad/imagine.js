@@ -2,7 +2,6 @@ const { SlashCommandBuilder, ApplicationIntegrationType, InteractionContextType,
 // La economía oficial se gestiona mediante Lumina Core y Neon.
 
 const cooldownsImagine = new Collection();
-const usosImagineDiarios = new Collection();
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -45,7 +44,8 @@ module.exports = {
         const formatoElegido = interaction.options.getString('formato') || '11';
 
         const economy = interaction.client.luminaCore?.economy;
-        if (!economy) {
+        const imagineUsage = interaction.client.luminaCore?.imagineUsage;
+        if (!economy || !imagineUsage) {
             return interaction.reply({
                 content: '⚠️ La economía de Lumina Core no está disponible.',
                 ephemeral: true
@@ -79,34 +79,28 @@ module.exports = {
         }
 
         // ==========================================
-        // 📊 CONTROL DE USOS DIARIOS GRATIS vs PREMIUM
+        // 📊 CONTROL PERSISTENTE DE USOS GRATIS vs PREMIUM
         // ==========================================
-        if (!usosImagineDiarios.has(userId)) {
-            usosImagineDiarios.set(userId, { cantidad: 0, reiniciaEn: ahora + (24 * 60 * 60 * 1000) });
-        }
-
-        const datosUso = usosImagineDiarios.get(userId);
-        if (ahora > datosUso.reiniciaEn) {
-            datosUso.cantidad = 0;
-            datosUso.reiniciaEn = ahora + (24 * 60 * 60 * 1000);
-        }
-
-        let cobroMonedas = false;
-        const monedasActuales = BigInt(await economy.getBalance(userId) ?? '0');
-
-        if (datosUso.cantidad >= 5) {
-            const costoImagenExtra = 75n;
-            if (monedasActuales < costoImagenExtra) {
-                return interaction.reply({
-                    content: `❌ **Límite Alcanzado:** Agotaste tus 5 diseños gratuitos del día.\n🪙 Necesitas **75 monedas** para generar otra imagen. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`,
-                    ephemeral: true
-                });
-            }
-            cobroMonedas = true;
-        }
-
-        // Defer Reply para darle tiempo a la API externa de renderizar
         await interaction.deferReply();
+
+        let reservation;
+        try {
+            reservation = await imagineUsage.reserveFreeUse(userId);
+        } catch (error) {
+            console.error('Error al reservar uso de /imagine en Neon:', error);
+            return interaction.editReply('⚠️ No se pudo consultar tu límite de imágenes en Neon. No se inició la generación.');
+        }
+
+        const costoImagenExtra = 75n;
+        const monedasActuales = BigInt(await economy.getBalance(userId) ?? '0');
+        if (reservation.isPremium && monedasActuales < costoImagenExtra) {
+            return interaction.editReply(
+                `❌ **Límite alcanzado:** Ya utilizaste tus 5 diseños gratuitos de las últimas 24 horas.\\n🪙 Necesitas **75 monedas** para generar otra imagen. Tu saldo actual es **${monedasActuales}**. ¡Ve a usar \`/trabajar\`!`
+            );
+        }
+
+        let cobroMonedas = reservation.isPremium;
+        const freeUsageId = reservation.usageId;
 
         if (cobroMonedas) {
             try {
@@ -122,10 +116,8 @@ module.exports = {
                 }
                 return interaction.editReply('⚠️ No se pudo registrar el cobro en Neon. No se inició la generación ni se descontaron monedas.');
             }
-        } else {
-            datosUso.cantidad += 1;
-            usosImagineDiarios.set(userId, datosUso);
         }
+
         cooldownsImagine.set(userId, ahora);
 
         // ==========================================
@@ -165,7 +157,7 @@ module.exports = {
 
         const saldoFinalBilletera = await economy.getBalance(userId) ?? '0';
         let estatusBilletera = `🪙 Billetera: \`${saldoFinalBilletera} mon.\``;
-        let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙)` : `📊 Diseños Hoy: ${datosUso.cantidad}/5`;
+        let estatusUsos = cobroMonedas ? `🔋 Imagen Premium (-75 🪙) | Gratis usados: ${reservation.used}/5` : `📊 Diseños en 24 h: ${reservation.used}/5`;
 
         const embed = new EmbedBuilder()
             .setTitle('🖼️ [Ver Imagen Completa en el Navegador]')
@@ -177,6 +169,7 @@ module.exports = {
 
         try {
             await interaction.editReply({ embeds: [embed] });
+            if (freeUsageId) await imagineUsage.completeFreeUse(freeUsageId);
         } catch (error) {
             console.warn("⚠️ Fallo en el motor primario FLUX... Activando protocolo Fallback Turbo.");
             
@@ -185,6 +178,7 @@ module.exports = {
                 embed.setImage(urlTurbo);
                 embed.setFooter({ text: `🔄 [Modo Fallback Activo] | ${estatusUsos} | ${estatusBilletera} | Motor: TURBO` });
                 await interaction.editReply({ embeds: [embed] });
+                if (freeUsageId) await imagineUsage.completeFreeUse(freeUsageId);
             } catch (failAll) {
                 // Si todo el backend externo de Pollinations se cae, devolvemos las monedas/usos al usuario de inmediato
                 if (cobroMonedas) {
@@ -197,11 +191,13 @@ module.exports = {
                     } catch (refundError) {
                         console.error('Error al reembolsar /imagine:', refundError);
                     }
-                } else {
-                    datosUso.cantidad = Math.max(0, datosUso.cantidad - 1);
+                } else if (freeUsageId) {
+                    await imagineUsage.releaseFreeUse(freeUsageId).catch(refundError => {
+                        console.error('Error al liberar uso fallido de /imagine:', refundError);
+                    });
                 }
                 console.error("Error definitivo en Pollinations AI:", failAll);
-                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los motores de diseño externos están completamente saturados en este momento. Tu saldo/uso ha sido restaurado con éxito.");
+                await interaction.editReply("⚠️ **Fallo Crítico de Red:** Los motores de diseño externos están completamente saturados en este momento. Tu saldo/uso ha sido restaurado cuando correspondía.");
             }
         }
     }
